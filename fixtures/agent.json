@@ -1,0 +1,80 @@
+{
+  "owner": "0x1111111111111111111111111111111111111111",
+  "agentId": "personal",
+  "head": 2,
+  "version": 2,
+  "dirty": false,
+  "restoredFrom": null,
+  "notes": [
+    {
+      "id": "n1",
+      "title": "旅行偏好",
+      "body": "跨城出差优先直达高铁，上午十点之后出发。",
+      "tags": [
+        "出行",
+        "交通"
+      ],
+      "links": [],
+      "updatedAt": "2026-12-12T02:00:00.000Z"
+    },
+    {
+      "id": "n2",
+      "title": "杭州项目",
+      "body": "下周需要去杭州，与产品组确认原型。",
+      "tags": [
+        "项目",
+        "杭州"
+      ],
+      "links": [
+        "n1",
+        "n3"
+      ],
+      "updatedAt": "2026-12-12T03:00:00.000Z"
+    },
+    {
+      "id": "n3",
+      "title": "隐私边界",
+      "body": "对外分享行程前先隐去住址和私人电话。",
+      "tags": [
+        "隐私"
+      ],
+      "links": [],
+      "updatedAt": "2026-12-12T04:00:00.000Z"
+    }
+  ],
+  "snapshots": [
+    {
+      "version": 2,
+      "root": "0x2222222222222222222222222222222222222222222222222222222222222222",
+      "parentRoot": "0x1111111111111111111111111111111111111111111111111111111111111111",
+      "txHash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "createdAt": "2026-12-12T05:00:00.000Z",
+      "noteCount": 3,
+      "restoredFrom": null,
+      "status": "current"
+    },
+    {
+      "version": 1,
+      "root": "0x1111111111111111111111111111111111111111111111111111111111111111",
+      "parentRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "txHash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "createdAt": "2026-12-12T04:00:00.000Z",
+      "noteCount": 2,
+      "restoredFrom": null,
+      "status": "historical"
+    }
+  ],
+  "actions": [
+    {
+      "id": "0x3333333333333333333333333333333333333333333333333333333333333333",
+      "tool": "travel.plan",
+      "summary": "生成杭州出差行程草案",
+      "at": "2026-12-12T06:00:00.000Z",
+      "version": 2,
+      "root": "0x2222222222222222222222222222222222222222222222222222222222222222",
+      "digest": "0x4444444444444444444444444444444444444444444444444444444444444444",
+      "txHash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "status": "verified"
+    }
+  ]
+}
