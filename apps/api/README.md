@@ -21,6 +21,21 @@ In a fresh checkout, run `npm run me:proof` after `npm ci` to verify the two pub
 
 The browser must use its connected wallet for each real write. The temporary deployer cannot sign another transaction. The ME service exposes no `/dev/send` endpoint.
 
+## Record a signed meeting on ME
+
+Use the testnet only. The [official faucet](https://www.mec.me/en-US/faucet) supplies test funds for gas. Choose the Hub destination. Use a separate wallet with EVM signing support and verify it controls the account you fund. Keep all private keys and recovery phrases in the wallet.
+
+1. Set the public ME fields from [the example](.env.example) and configure either a chat endpoint or the local model paths. Run `npm run me:check -- YOUR_PUBLIC_ADDRESS`. A public address can use either `me1…` or `0x…` format. A reported ME ID association and signing control are separate facts.
+2. Run `npm run start:offline` for llama.cpp or `npm start` for a chat endpoint. Leave it running. The local server stores the transcript and draft history in SQLite. The reader on another device needs only public network settings.
+3. In a second terminal, run `npm run me:meeting -- YOUR_PUBLIC_ADDRESS release-partners`. Use a fresh agent ID for a new run. This command extracts both fictional transcripts once, prints the current step and saves a wallet descriptor under `.local/meetings/`. It never signs.
+4. Review the draft, requested chain, account, contract and fee. In a connected EVM wallet, use the returned `eth_sendTransaction` request through the application. The request's `params[0]` contains the exact transaction. Each request transfers zero MEC. The wallet pays testnet gas. Never sign a descriptor copied from another run.
+5. Run `npm run me:meeting -- YOUR_PUBLIC_ADDRESS release-partners EVM_TRANSACTION_HASH` with the returned hash. Repeat for each step. The four writes are v1, the v2 edit replay, v3 and final approval. Before step four the script reissues the old approval as an `eth_call`, records `StaleVersion(2, 3)` and displays the new public draft. Review both the body and citations before approving.
+6. After confirmation, use the printed public evidence directory with `node scripts/review.ts --me --dir "DIRECTORY" --save-hub`. Copy only the fictional evidence files to a clean reader. There, run `node scripts/review.ts --me --dir "DIRECTORY" --serve`. This checks the ME receipts and replays the stale call at the recorded height.
+
+If cancelled, repeat step 3 with the same account and project. If a transaction was sent, supply its hash again until confirmed. Keep the original SQLite database and local session together. Use a different agent ID for another recording. The public sample password is `public-demo-only`. Keep real transcripts and passwords out of this demo workflow.
+
+In environments that require an HTTPS proxy, Node 24 can use the existing proxy settings with `NODE_USE_ENV_PROXY=1`. Include localhost and 127.0.0.1 in `NO_PROXY` when using local inference. On an RPC failure the UI should preserve the draft and display a pending verification state.
+
 ## Keep a populated session running
 
 Use `npm run showcase` with the bundled sample, or `npm run showcase:offline` with a configured local model. Wait for the two URLs. The publisher is on port 8787 and the independent reader is on 8788 by default. Both use the same temporary EVM with different databases. Restarting discards the entire session.
