@@ -1,0 +1,18 @@
+# Local API
+
+Run the following in `apps/api` with Node.js 24.12+.
+
+```bash
+npm ci
+npm run dev
+```
+
+The disposable mode starts a private loopback Anvil process, deploys the registry and starts the API at `http://127.0.0.1:8787`. No wallet extension or API token is needed to replay the fixtures. Local chain state and the demonstration database last for the current session. Use the `demoOwner` value from `GET /health`. A restart creates a new wallet and chain.
+
+See [frontend handoff](../../fixtures/README.md) and [wire types](../../packages/schema/index.ts). The default browser origin is `http://localhost:5173` or `http://127.0.0.1:5173`. Override with `WEB_ORIGIN` if needed.
+
+## Real inputs
+
+Copy `.env.example` to `.env` if missing. The process can instead load an explicit file using `MEMO_ENV`. Set `MODEL_BASE_URL` to an OpenAI-compatible base including the API prefix such as `http://localhost:11434/v1`, `MODEL_NAME` and optionally `MODEL_API_KEY`. Restart after changes. Only `engine: "model"` sends the supplied meeting to the configured chat completions endpoint. Model failures never switch to fixtures. Candidate memories are suggestions until confirmed by the user.
+
+For a persistent deployment, follow the [registry setup](../../contracts/README.md), then run `npm start`. An actual wallet sends prepared transactions on your configured network. The running service checks the chain and runtime code. `/dev/send` is absent there. SQLite stores local drafts and original utterances in plaintext under `.local/`. Use a trusted single-user device, not a public multi-user deployment. The wallet address selects a local workspace and is not a login credential.
