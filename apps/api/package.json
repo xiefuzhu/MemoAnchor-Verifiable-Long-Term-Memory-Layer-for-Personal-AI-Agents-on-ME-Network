@@ -1,0 +1,38 @@
+{
+  "name": "@memoanchor/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "start": "node src/start.ts",
+    "typecheck": "tsc --noEmit",
+    "contract:build": "node scripts/compile.ts",
+    "demo": "node scripts/demo.ts",
+    "test": "node --test test/*.test.ts",
+    "me:check": "node scripts/network.ts",
+    "me:deploy": "node scripts/deploy.ts",
+    "me:verify": "node scripts/verify.ts"
+  },
+  "dependencies": {
+    "@scure/base": "2.5.1",
+    "fastify": "5.12.9",
+    "viem": "2.58.13",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "solc": "0.8.30",
+    "typescript": "5.9.3"
+  },
+  "optionalDependencies": {
+    "@foundry-rs/anvil-win32-amd64": "1.7.1",
+    "@foundry-rs/anvil-linux-amd64": "1.7.1",
+    "@foundry-rs/anvil-linux-arm64": "1.7.1",
+    "@foundry-rs/anvil-darwin-amd64": "1.7.1",
+    "@foundry-rs/anvil-darwin-arm64": "1.7.1"
+  }
+}
