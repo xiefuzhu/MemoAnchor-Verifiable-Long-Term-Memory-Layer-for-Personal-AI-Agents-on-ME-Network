@@ -14,13 +14,23 @@ export type Snapshot = {
 }
 export type Action = {
   id:Hex; tool:string; summary:string; at:string; version:number; root:Hex
-  digest:Hex; txHash:Hex|null; status:'local'|'verified'|'mismatch'|'unavailable'
+  source?:'agent'|'reported'; digest:Hex; txHash:Hex|null; status:'local'|'verified'|'mismatch'|'unavailable'
 }
 export type Memory = Scope & {
   head:number|null; version:number; dirty:boolean; restoredFrom:number|null
   notes:Note[]; snapshots:Snapshot[]; actions:Action[]
 }
 export type Recall = { mode:'text'|'model'; hits:{note:Note; version:number|null; reason:string}[] }
+export type ToolReceipt = Scope & Omit<Action,'status'|'source'> & {
+  source:'agent'|'reported'; inputHash:Hex; outputHash:Hex; salt:Hex
+}
+export type Backup = {
+  format:'memoanchor-personal-v1'
+  kdf:{ name:'scrypt'; n:32768; r:8; p:1; salt:string }
+  cipher:{ name:'aes-256-gcm'; tag:string; iv:string }
+  ciphertext:string
+}
+export type Login = Scope & { token:Hex; expiresAt:string; identity:Identity }
 export type Prepared = Target & { kind:'snapshot'|'action'; operationId:Hex; version:number; root:Hex; digest?:Hex; tx:Tx }
 export type Verification = { status:ProofStatus; version:number; root:Hex; computedRoot:Hex; head:number|null }
 export type Confirmation = { status:'pending'|'confirmed'; operationId:Hex; txHash:Hex }
@@ -31,13 +41,22 @@ export type Routes = {
   'GET /identity': [{owner:string}, Identity]
   'GET /memory': [Scope & {version?:number}, Memory]
   'GET /recall': [Scope & {q:string; version?:number}, Recall]
+  'POST /auth/challenge': [Scope, { nonce:Hex; message:string; expiresAt:string }]
+  'POST /auth/verify': [Scope & { nonce:Hex; signature:Hex }, Login]
+  'POST /agent/run': [Scope & { q:string }, { recall:Recall; action:Action }]
   'POST /notes': [Scope & {note:NoteInput}, Memory]
   'POST /snapshots': [Scope, Prepared]
-  'POST /verify': [Scope & {version:number}, Verification]
+  'POST /verify': [Scope & {version:number; notes?:Note[]}, Verification]
   'POST /rollback': [Scope & {version:number}, Memory]
   'POST /actions': [Scope & {tool:string; summary:string; input:unknown; output:unknown}, Action]
   'POST /actions/anchor': [Scope & {id:Hex}, Prepared]
   'POST /actions/verify': [Scope & {id:Hex}, Action]
+  'GET /actions/receipt': [Scope & {id:Hex}, ToolReceipt]
+  'POST /receipts/verify': [Scope & {receipt:ToolReceipt}, Action]
+  'POST /backup': [Scope & {password:string}, Backup]
+  'POST /import': [Scope & {password:string; backup:Backup}, Memory]
+  'GET /operation': [Op, Prepared|Confirmation]
+  'GET /notes/export': [Scope, { index:string; pages:{id:string; markdown:string}[] }]
   'POST /dev/send': [Op, {txHash:Hex}]
   'POST /confirm': [Op & {txHash:Hex}, Confirmation]
 }
