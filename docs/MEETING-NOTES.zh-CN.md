@@ -4,12 +4,16 @@
 
 ## 接手版本
 
-开发分支为 `feat/commitment-memory`。它已包含 `fix/meeting-trust` 的双模型工作。保留你正在开发的前端分支，在自己的分支上合入这次的接口。
+统一从 `main` 同步后端、共享接口和联调样本。双模型复核和跨会议记忆都已合入。已有前端分支的同学先保存改动，留在自己的分支执行下面的命令。
 
 ```bash
 git fetch origin
-# 在你的前端分支上运行，先保存正在编辑的改动
-git merge origin/feat/commitment-memory
+git merge origin/main
+```
+
+直接使用 `main` 的同学在仓库根目录执行 `git switch main` 和 `git pull --ff-only origin main` 即可。同步后从仓库根目录启动后端。
+
+```bash
 cd apps/api
 npm ci
 npm run dev:magpie
