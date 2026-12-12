@@ -2,6 +2,7 @@ import Fastify from 'fastify'
 import { BaseError } from 'viem'
 import { ZodError } from 'zod'
 import { Agent } from './agent.ts'
+import { exportBackup, verifyBackup, verifyBackupInput } from './backup.ts'
 import { Problem } from './errors.ts'
 import { extractMeeting, type Model } from './extract.ts'
 import { lookupIdentity } from './identity.ts'
@@ -49,7 +50,9 @@ export function createServer(options: ServerOptions) {
   }))
   app.get('/identity', async req => lookupIdentity(input.scope.pick({ owner: true }).parse(req.query).owner, rest))
   app.get('/history', async req => agent.history(input.scope.parse(req.query)))
+  app.post('/verify', async req => verifyBackup(agent, verifyBackupInput.parse(req.body), readOnly))
   if (!readOnly) {
+    app.post('/backup', async req => exportBackup(agent, input.backupRequest.parse(req.body)))
     app.post('/extract', async req => agent.store.saveExtraction(await extractMeeting(input.extract.parse(req.body), model)))
     app.post('/versions', async req => agent.version(input.versionRequest.parse(req.body)))
     app.post('/preview', async req => agent.preview(input.previewRequest.parse(req.body)))
