@@ -13,11 +13,12 @@ import { verifyNote, verifyReceipt } from './proofs.ts'
 
 type Options={
   local?:{owner:Hex;send:(tx:Tx)=>Promise<Hex>}
+  publicSample?:Scope
   lookup?:IdentityLookup; idleMs?:number
 }
 
 export function createServer(agent:PersonalAgent,options:Options={}) {
-  const {local,lookup=owner=>resolveIdentity(owner),idleMs=30_000}=options
+  const {local,publicSample,lookup=owner=>resolveIdentity(owner),idleMs=30_000}=options
   const {chain,store}=agent
   const app=Fastify({logger:false,bodyLimit:32*1024*1024})
   const auth=walletAuth(chain.target,store,lookup)
@@ -39,7 +40,11 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
   }
   for (const scope of store.drafts()) schedule(scope)
   app.addHook('onClose',async()=>{for (const timer of timers.values()) clearTimeout(timer)})
-  app.addHook('onRequest',async(_req,res)=>{res.header('cache-control','no-store')})
+  app.addHook('onRequest',async(req,res)=>{
+    res.header('cache-control','no-store')
+    if (publicSample && req.method!=='GET' && !['/verify','/actions/verify','/receipts/verify'].includes(req.routeOptions.url??''))
+      throw new Problem(405,'READ_ONLY','Public testnet sample. Use the local sandbox to edit notes.')
+  })
   app.setErrorHandler((err,req,res)=>{
     if (err instanceof Problem) return res.code(err.status).send({code:err.code,message:err.message})
     if (err instanceof z.ZodError) return res.code(400).send({code:'INVALID_INPUT',message:'Check '+(err.issues[0]?.path.join('.')||'the request')+'.'})
@@ -53,7 +58,8 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
 
   app.get('/health',async():Promise<Health>=>({
     mode:local?'local':'me',...chain.target,agentId:'personal',recall:agent.model?'model':'text',
-    ...(local?{demoOwner:local.owner}:{})
+    ...(local?{demoOwner:local.owner}:{}),
+    ...(publicSample?{demoOwner:publicSample.owner,agentId:publicSample.agentId,readOnly:true}:{})
   }))
   app.get('/identity',async req=>{
     const {owner}=z.object({owner:z.string()}).parse(req.query)
@@ -68,6 +74,10 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
   })
 
   function authorize(scope:Scope,header?:string) {
+    if (publicSample) {
+      if (keyOf(scope)!==keyOf(publicSample)) throw new Problem(403,'SAMPLE_ONLY','Select the public demo workspace.')
+      return
+    }
     if (scope.owner!==local?.owner) auth.authorize(scope,header)
   }
   function route<T extends Scope>(method:'GET'|'POST',url:string,schema:z.ZodType<T>,run:(scope:Scope,data:T)=>unknown) {

@@ -1,0 +1,269 @@
+{
+  "format": "memoanchor-personal-evidence-v1",
+  "sample": "synthetic",
+  "chainId": 400,
+  "registry": "0x2299fF43385cA29AAdd2c5C588a12B0528756Fa9",
+  "scope": {
+    "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+    "agentId": "personal"
+  },
+  "versions": [
+    {
+      "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+      "agentId": "personal",
+      "restoredFrom": null,
+      "version": 1,
+      "parentRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "operationId": "0x6b7be9b44e0bdfe4a9af1075a29a733673868d0d96817f46a71a13503819f2ec",
+      "createdAt": "2026-12-12T13:01:56.739Z",
+      "salt": "0x1bb0da384cee4064d8ad7702139c74ff7151e0f820da8414dd11e3b64b898629",
+      "root": "0xeecc4b703302eb25ac51939dcbe81e881c3fdf1d5563c5878a5859f4a34d9e82",
+      "notes": [
+        {
+          "id": "n2f5bc6fb9680f0ea",
+          "title": "隐私偏好",
+          "body": "对外转发材料之前，隐去住址、私人电话和证件号码。",
+          "tags": [
+            "个人信息",
+            "脱敏",
+            "对外披露"
+          ],
+          "links": [],
+          "updatedAt": "2026-12-12T13:01:51.576Z"
+        },
+        {
+          "id": "n19c93484fe64ec79",
+          "title": "出行偏好",
+          "body": "跨城优先直达高铁，上午十点以后出发。",
+          "tags": [
+            "出行",
+            "交通"
+          ],
+          "links": [
+            "n2f5bc6fb9680f0ea"
+          ],
+          "updatedAt": "2026-12-12T13:01:53.984Z"
+        },
+        {
+          "id": "nb2f9b756dac06a85",
+          "title": "阅读计划",
+          "body": "每周日预留一小时阅读算法笔记。",
+          "tags": [
+            "学习"
+          ],
+          "links": [],
+          "updatedAt": "2026-12-12T13:01:55.076Z"
+        }
+      ],
+      "txHash": "0x516eed7d9b84745bdae2da25f147a9b1d038daebba8a8e51020256c9d6ba6ce6"
+    },
+    {
+      "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+      "agentId": "personal",
+      "restoredFrom": null,
+      "version": 2,
+      "parentRoot": "0xeecc4b703302eb25ac51939dcbe81e881c3fdf1d5563c5878a5859f4a34d9e82",
+      "operationId": "0x9f8f562cfac07b4fdc8227526eb3a02dca7eb4ebdb6f765795a578362cc60d79",
+      "createdAt": "2026-12-12T13:02:30.337Z",
+      "salt": "0xfc2c13242fba33217d0cbeb67f2d8300d0772343c41976efb1015bd094624852",
+      "root": "0xb9c98b5eb0396ca1f08f9654851d87483f91f0bc943a16f525ed275979d2d38a",
+      "notes": [
+        {
+          "id": "n2f5bc6fb9680f0ea",
+          "title": "隐私偏好",
+          "body": "对外转发材料之前，隐去住址、私人电话和证件号码。",
+          "tags": [
+            "个人信息",
+            "脱敏",
+            "对外披露"
+          ],
+          "links": [],
+          "updatedAt": "2026-12-12T13:01:51.576Z"
+        },
+        {
+          "id": "n19c93484fe64ec79",
+          "title": "出行偏好",
+          "body": "这周的出差改为午后出发，优先直达高铁。",
+          "tags": [
+            "出行",
+            "交通"
+          ],
+          "links": [
+            "n2f5bc6fb9680f0ea"
+          ],
+          "updatedAt": "2026-12-12T13:02:28.143Z"
+        },
+        {
+          "id": "nb2f9b756dac06a85",
+          "title": "阅读计划",
+          "body": "每周日预留一小时阅读算法笔记。",
+          "tags": [
+            "学习"
+          ],
+          "links": [],
+          "updatedAt": "2026-12-12T13:01:55.076Z"
+        }
+      ],
+      "txHash": "0x71734a544656a063220a2c6516300414a7e61d360b4d402252b288f85f24f350"
+    },
+    {
+      "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+      "agentId": "personal",
+      "restoredFrom": 1,
+      "version": 3,
+      "parentRoot": "0xb9c98b5eb0396ca1f08f9654851d87483f91f0bc943a16f525ed275979d2d38a",
+      "operationId": "0x107726416f6e264ec108655b69378b5a6fedd51e91768da7041e38b7ee0bead9",
+      "createdAt": "2026-12-12T13:02:41.003Z",
+      "salt": "0xf31aacd8ec5815584a75239c1f7a6d211c930a203685a0c3125c9f0cbb069734",
+      "root": "0x7b5c49fba2c5505469bebc70ca998792a836828d402df6df46d367f8e93d7a92",
+      "notes": [
+        {
+          "id": "n2f5bc6fb9680f0ea",
+          "title": "隐私偏好",
+          "body": "对外转发材料之前，隐去住址、私人电话和证件号码。",
+          "tags": [
+            "个人信息",
+            "脱敏",
+            "对外披露"
+          ],
+          "links": [],
+          "updatedAt": "2026-12-12T13:01:51.576Z"
+        },
+        {
+          "id": "n19c93484fe64ec79",
+          "title": "出行偏好",
+          "body": "跨城优先直达高铁，上午十点以后出发。",
+          "tags": [
+            "出行",
+            "交通"
+          ],
+          "links": [
+            "n2f5bc6fb9680f0ea"
+          ],
+          "updatedAt": "2026-12-12T13:01:53.984Z"
+        },
+        {
+          "id": "nb2f9b756dac06a85",
+          "title": "阅读计划",
+          "body": "每周日预留一小时阅读算法笔记。",
+          "tags": [
+            "学习"
+          ],
+          "links": [],
+          "updatedAt": "2026-12-12T13:01:55.076Z"
+        }
+      ],
+      "txHash": "0x28d096669f6477b80ef1d5566b662297f32a47c06de8a8de002744ddd4c9933f"
+    }
+  ],
+  "call": {
+    "model": "zhipu/glm-5.3-flash",
+    "input": {
+      "q": "我要把一份文件发给外部合作方，哪些个人资料应该先做脱敏处理？",
+      "includeProof": true
+    },
+    "output": {
+      "mode": "model",
+      "hits": [
+        {
+          "note": {
+            "id": "n2f5bc6fb9680f0ea",
+            "title": "隐私偏好",
+            "body": "对外转发材料之前，隐去住址、私人电话和证件号码。",
+            "tags": [
+              "个人信息",
+              "脱敏",
+              "对外披露"
+            ],
+            "links": [],
+            "updatedAt": "2026-12-12T13:01:51.576Z"
+          },
+          "version": 3,
+          "reason": "该笔记涉及个人信息脱敏与对外披露规则，直接回答外部发送文件前的脱敏处理问题",
+          "proof": {
+            "root": "0x7b5c49fba2c5505469bebc70ca998792a836828d402df6df46d367f8e93d7a92",
+            "operationId": "0x107726416f6e264ec108655b69378b5a6fedd51e91768da7041e38b7ee0bead9",
+            "txHash": "0x28d096669f6477b80ef1d5566b662297f32a47c06de8a8de002744ddd4c9933f",
+            "salt": "0xf31aacd8ec5815584a75239c1f7a6d211c930a203685a0c3125c9f0cbb069734",
+            "leafIndex": 2,
+            "siblings": [
+              "0x0755c3145c437c0734b813181b55c998a70294ea6706ad5564c14671593a537a",
+              "0x2f6532fd7f29dd6dc4a68d41113e8d84afd38ffde71600174025fb7664c4d321"
+            ]
+          }
+        }
+      ]
+    },
+    "receipt": {
+      "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+      "agentId": "personal",
+      "id": "0x01822164af212e888a6d4d2b39a7e3267514c3d3ca65324760420e344cbef4cc",
+      "source": "agent",
+      "tool": "memory.prove",
+      "summary": "Recall · 1 hit(s)",
+      "at": "2026-12-12T13:02:55.426Z",
+      "version": 3,
+      "root": "0x7b5c49fba2c5505469bebc70ca998792a836828d402df6df46d367f8e93d7a92",
+      "inputHash": "0x586b5a92d23d8c207a4155283215027d3cc51f3a6eb4960fd9da2395a047d957",
+      "outputHash": "0x38d96a007665791b425034c8bfd3293eeb3a501bf0f400daac97163cb5f34153",
+      "salt": "0xea72f587e526b0702ba31282d0ac1998a3f485093826997d45a217b4a2c3da7c",
+      "txHash": "0xd41b1a7ef55c745af546dcac8dfedaca032045a93849d36b9d7426d5b48a8df0",
+      "digest": "0xb09b5de95b59a8afe4092fb3c84640d26350c25752a1be8300d3787155a25383"
+    }
+  },
+  "settlements": [
+    {
+      "height": "5808608",
+      "blockHash": "0x5f023534004bb650e7d800653069ccc7cec56d119ab99aa827305aef648d867e",
+      "time": "2026-12-12T13:02:21.000Z",
+      "evmHash": "0x516eed7d9b84745bdae2da25f147a9b1d038daebba8a8e51020256c9d6ba6ce6",
+      "hubHash": "7EFE317D5FD4F235E47AF21940733E567C7927F35AE08503C7A13114080D9B2C",
+      "gasUsed": "93098",
+      "chargedUmec": "11700",
+      "refundedUmec": "2390",
+      "feeTestMEC": "0.0000931",
+      "source": "https://beta-hub-26657.explorer-testnet.me/tx?hash=0x7EFE317D5FD4F235E47AF21940733E567C7927F35AE08503C7A13114080D9B2C",
+      "url": "https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/7EFE317D5FD4F235E47AF21940733E567C7927F35AE08503C7A13114080D9B2C"
+    },
+    {
+      "height": "5808610",
+      "blockHash": "0x753dd6631664f6fb97af5c1b9f942e2264aaa411c151818c75f678e5b45c1063",
+      "time": "2026-12-12T13:02:31.000Z",
+      "evmHash": "0x71734a544656a063220a2c6516300414a7e61d360b4d402252b288f85f24f350",
+      "hubHash": "85AB3208BC9F1DCE5E271150B7797A78D9AE6DF741A632A4750980F68DDD1803",
+      "gasUsed": "76010",
+      "chargedUmec": "9600",
+      "refundedUmec": "1999",
+      "feeTestMEC": "0.00007601",
+      "source": "https://beta-hub-26657.explorer-testnet.me/tx?hash=0x85AB3208BC9F1DCE5E271150B7797A78D9AE6DF741A632A4750980F68DDD1803",
+      "url": "https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/85AB3208BC9F1DCE5E271150B7797A78D9AE6DF741A632A4750980F68DDD1803"
+    },
+    {
+      "height": "5808613",
+      "blockHash": "0x0616eb9282e6a89f0c5e87ebd79463a025cecdae79eee213f8a317a0a943cebf",
+      "time": "2026-12-12T13:02:45.000Z",
+      "evmHash": "0x28d096669f6477b80ef1d5566b662297f32a47c06de8a8de002744ddd4c9933f",
+      "hubHash": "0B8D110B7AADE3DE98801CFFFAE0DD86D8F4D4C78FCE2A51F5C0FD1F41B5342A",
+      "gasUsed": "76010",
+      "chargedUmec": "9600",
+      "refundedUmec": "1999",
+      "feeTestMEC": "0.00007601",
+      "source": "https://beta-hub-26657.explorer-testnet.me/tx?hash=0x0B8D110B7AADE3DE98801CFFFAE0DD86D8F4D4C78FCE2A51F5C0FD1F41B5342A",
+      "url": "https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/0B8D110B7AADE3DE98801CFFFAE0DD86D8F4D4C78FCE2A51F5C0FD1F41B5342A"
+    },
+    {
+      "height": "5808617",
+      "blockHash": "0x038491ad808a0d347983a5be151701797c519476a03cba5943f0bdca5746513e",
+      "time": "2026-12-12T13:03:05.000Z",
+      "evmHash": "0xd41b1a7ef55c745af546dcac8dfedaca032045a93849d36b9d7426d5b48a8df0",
+      "hubHash": "86F6D68E293A75E85980C0C1B7A281A7CD030412F67527FA838C622F20FAAB76",
+      "gasUsed": "53685",
+      "chargedUmec": "6800",
+      "refundedUmec": "1431",
+      "feeTestMEC": "0.00005369",
+      "source": "https://beta-hub-26657.explorer-testnet.me/tx?hash=0x86F6D68E293A75E85980C0C1B7A281A7CD030412F67527FA838C622F20FAAB76",
+      "url": "https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/86F6D68E293A75E85980C0C1B7A281A7CD030412F67527FA838C622F20FAAB76"
+    }
+  ],
+  "feeTestMEC": "0.00029881"
+}

@@ -18,6 +18,7 @@ npm run dev
 | --- | --- | --- | --- |
 | `npm run dev` | `local` | 全部 22 个接口，本地文本检索 | 演示地址免登录，使用 `/dev/send` |
 | `npm run dev:magpie` | `local` | 同上，检索调用本机 `127.0.0.1:3425/v1` 的 `zhipu/glm-5.3-flash` | 同上 |
+| `npm run dev:me` | `me` | 免钱包，读取已上链的公开虚构样例，实时查询 ME | `readOnly=true`，不签名 |
 | `npm start` | `me` | ME 测试网，SQLite 持久化，21 个接口 | 钱包登录和签名，无 `/dev/send` |
 | `npm run mock` | `mock` | 仅 `/health`、`/memory`、`/recall`、`/identity` 四个固定 GET 示例 | 不签名，所有状态均为示意 |
 
@@ -27,7 +28,26 @@ npm run dev
 
 想先验证完整调用链，可在 `apps/api` 执行 `npm run demo`。若本机已启动 Magpie，用 `npm run demo -- --magpie`。命令自建临时链和随机端口，完成检索、单条核验、改动告警、签名及回执验证后退出，不占用 8787。
 
-### 第一轮联调
+### 真链演示 · 无需钱包
+
+在 `apps/api` 运行 `npm run dev:me`。先读 `GET /health`，用返回的 `demoOwner` 和 `agentId` 请求 `GET /memory`。`mode=me` 且 `readOnly=true` 表示只读测试网样例，隐藏登录、编辑、签名和回滚入口。常规 `npm start` 仍然要求工作区授权。只读服务使用独立的内存库和[公开虚构数据](../contracts/evidence/me-personal.json)，不打开本机私人数据库。
+
+| 实际存证 | ME Hub 区块和交易 | 实付测试 MEC |
+| --- | --- | --- |
+| 首版快照 v1 | [5808608](https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/7EFE317D5FD4F235E47AF21940733E567C7927F35AE08503C7A13114080D9B2C) | 0.0000931 |
+| 偏好更新 v2 | [5808610](https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/85AB3208BC9F1DCE5E271150B7797A78D9AE6DF741A632A4750980F68DDD1803) | 0.00007601 |
+| 从 v1 恢复为 v3 | [5808613](https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/0B8D110B7AADE3DE98801CFFFAE0DD86D8F4D4C78FCE2A51F5C0FD1F41B5342A) | 0.00007601 |
+| v3 的 memory.prove 回执 | [5808617](https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/86F6D68E293A75E85980C0C1B7A281A7CD030412F67527FA838C622F20FAAB76) | 0.00005369 |
+
+四笔净费用合计 `0.00029881` 测试 MEC。合约仅记录记忆根和操作摘要。为便于第三方复验，仓库另附这次虚构样例的原文、盐和证明。请勿将私人工作区材料提交到仓库。演示签名方是项目测试钱包，未关联 ME ID。
+
+1. 读取 `GET /memory` 及 `?version=1`、`?version=2`，比较“出行偏好”。v3 恢复了 v1 的笔记，版本、父根与操作 ID 仍然独立。
+2. 只读模式可调用 `POST /verify`、`POST /actions/verify` 和 `POST /receipts/verify`。在 OpenAPI 的 `/verify` 选择真实样例，原文应通过，给 `notes[0].body` 追加一个空格应返回 `mismatch`。在 `/receipts/verify` 修改 `output` 也会失败。其他 POST 请求返回 `405 READ_ONLY`。
+3. 运行 `npm run me:personal` 可不启动服务独立核对三次锚定、单条 Merkle 证明、操作输入输出、事件及 ME Hub 费用，并用只读 `eth_call` 验证过期根不能用于新操作。该命令不会再调用模型或广播交易。记录中的模型名称是本次运行配置，链上签名证明的是对应输入和输出的摘要。
+
+### 第一轮本地联调
+
+以下步骤使用 `npm run dev` 或 `npm run dev:magpie`。
 
 1. `GET /memory?owner=…&agentId=personal` 取当前视图，再加 `&version=1` 取历史视图。快照按版本降序，历史视图保留时间轴和操作列表。
 2. `POST /verify` 传 `S + version:2`。复制 v2 的 `notes`，只改一处正文或关联，再将完整副本一起提交。应分别得到 `current` 和 `mismatch`，原件不变。
@@ -39,7 +59,7 @@ npm run dev
 
 | 接口 | 输入 | 结果 |
 | --- | --- | --- |
-| `GET /health` | 无 | `mode, chainId, registry, agentId, recall, demoOwner?` |
+| `GET /health` | 无 | `mode, chainId, registry, agentId, recall, demoOwner?, readOnly?` |
 | `GET /memory` | S + `version?` | `Memory`，含 `head, version, dirty, restoredFrom, notes, snapshots, actions, candidate?` |
 | `POST /notes` | S + `note:{title,body,id?,tags?,links?}` | `Memory`。省略 ID 新增，传现有 ID 更新。省略标签或关联保留原值，空数组清空 |
 | `GET /recall` | S + `q, version?, includeProof?` | `{mode,hits:[{note,version,reason}]}`，只读 |
@@ -90,7 +110,7 @@ npm run dev
 | `POST /backup` | S + `password` | `Backup`，scrypt + AES-256-GCM，导出已签名快照和已签名回执 |
 | `POST /import` | S + `password,backup,onConflict?` | `Memory`，验证所有权、网络、版本连续性、最新根和回执后写入 |
 
-ME 模式公开 `/health`、`/identity`、两个登录接口，以及仅核验自带材料的 `/receipts/verify` 和附带 `proof` 的 `/verify`。整版核验依然需要登录。让钱包对 `message` 的原始 UTF-8 字节做 EIP-191 `personal_sign`，提交 65 字节的十六进制签名。其余接口携带 `Authorization: Bearer <token>`，有效期 8 小时，限该地址和 Agent，服务重启后重新登录。不要提交私钥或助记词。
+常规 `npm start` 公开 `/health`、`/identity`、两个登录接口，以及仅核验自带材料的 `/receipts/verify` 和附带 `proof` 的 `/verify`。整版核验依然需要登录。让钱包对 `message` 的原始 UTF-8 字节做 EIP-191 `personal_sign`，提交 65 字节的十六进制签名。其余接口携带 `Authorization: Bearer <token>`，有效期 8 小时，限该地址和 Agent，服务重启后重新登录。不要提交私钥或助记词。
 
 `linked` 表示从 ME Hub 查到主账户 `main` 或子账户 `sub` 关联，`unlinked` 表示未关联，`unavailable` 表示服务不可查。首次以已关联地址登录后，本地保存绑定摘要，后续快照将其纳入根。已有绑定的工作区需要匹配的 ME ID。未绑定的钱包可使用地址登录，只显示钱包已验证。关联查询不会发起 ME ID 注册或子账户绑定交易。
 
@@ -103,6 +123,7 @@ ME 模式公开 `/health`、`/identity`、两个登录接口，以及仅核验�
 | `current / historical` | 当前或历史内容匹配。仅 `mode=me` 时展示 ME 网络名称 |
 | `local / verified` | 本机回执或已核验签名回执。核验与执行来源分别展示 |
 | `mismatch / unavailable` | 内容不符时告警。网络暂时不可用时提示重试 |
+| `405 READ_ONLY / 403 SAMPLE_ONLY` | 当前是公开只读样例，使用 `/health` 指定的工作区。需要编辑时切换本地模式 |
 | `400 INVALID_INPUT`、`401 AUTH_REQUIRED` | 检查字段，或重新取得钱包登录挑战 |
 | `404 UNKNOWN_VERSION / UNKNOWN_ACTION / UNKNOWN_OPERATION` | 当前设备没有该记录，检查工作区及导入状态 |
 | `409 SNAPSHOT_REQUIRED / STALE_VERSION` | 先确认本次操作对应的快照。根已过期时拉取最新备份并重新执行操作 |

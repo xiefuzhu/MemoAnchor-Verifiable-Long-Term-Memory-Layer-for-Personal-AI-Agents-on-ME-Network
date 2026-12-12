@@ -9,6 +9,7 @@
   "scripts": {
     "demo": "node scripts/demo.ts",
     "dev": "node scripts/dev.ts",
+    "dev:me": "node scripts/personal-proof.ts --serve",
     "dev:magpie": "node scripts/dev.ts --magpie",
     "start": "node src/start.ts",
     "mock": "node scripts/mock.ts",
@@ -17,6 +18,7 @@
     "contract:build": "node scripts/compile.ts",
     "me:check": "node scripts/network.ts",
     "me:simulate": "node scripts/simulate-personal.ts",
+    "me:personal": "node scripts/personal-proof.ts",
     "me:proof": "node scripts/proof.ts"
   },
   "dependencies": {

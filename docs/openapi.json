@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MemoAnchor 个人 Agent 接口",
-    "version": "1.0.0",
-    "description": "从 GET /health 读取 mode。在本机 npm run dev 启动独立 EVM，演示地址可免登录。npm start 使用 ME 测试网和钱包签名。npm run mock 只响应四个 GET 示例。所有示例值均不可用于签名。"
+    "version": "1.1.0",
+    "description": "先读 GET /health。npm run dev 启动独立本地链，npm run dev:me 用项目测试钱包已经签名的公开样例只读核验 ME，npm start 使用 ME 测试网和钱包登录。npm run mock 只响应四个 GET 示例。示例材料仅用于核验，勿用于签名。"
   },
   "servers": [
     {
@@ -43,7 +43,7 @@
         ],
         "summary": "读取服务模式",
         "operationId": "getHealth",
-        "description": "真实服务先读模式、链和地址。mock 与 local 返回 demoOwner。ME 模式需用户提供 EVM 地址。",
+        "description": "先读取 mode、demoOwner 和 readOnly。公开测试网示例的 mode 为 me 且 readOnly 为 true。",
         "responses": {
           "200": {
             "description": "成功",
@@ -52,13 +52,30 @@
                 "schema": {
                   "$ref": "#/components/schemas/Health"
                 },
-                "example": {
-                  "mode": "mock",
-                  "agentId": "personal",
-                  "demoOwner": "0x1111111111111111111111111111111111111111",
-                  "chainId": 0,
-                  "registry": "0x0000000000000000000000000000000000000000",
-                  "recall": "text"
+                "examples": {
+                  "me": {
+                    "summary": "npm run dev:me · 已签名公开样例",
+                    "value": {
+                      "mode": "me",
+                      "chainId": 400,
+                      "registry": "0x2299fF43385cA29AAdd2c5C588a12B0528756Fa9",
+                      "demoOwner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+                      "readOnly": true,
+                      "agentId": "personal",
+                      "recall": "text"
+                    }
+                  },
+                  "mock": {
+                    "summary": "npm run mock · 静态示例",
+                    "value": {
+                      "mode": "mock",
+                      "agentId": "personal",
+                      "demoOwner": "0x1111111111111111111111111111111111111111",
+                      "chainId": 0,
+                      "registry": "0x0000000000000000000000000000000000000000",
+                      "recall": "text"
+                    }
+                  }
                 }
               }
             }
@@ -90,7 +107,7 @@
             "schema": {
               "$ref": "#/components/schemas/Address"
             },
-            "example": "0x1111111111111111111111111111111111111111"
+            "example": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53"
           },
           {
             "name": "agentId",
@@ -313,7 +330,7 @@
             "schema": {
               "$ref": "#/components/schemas/Address"
             },
-            "example": "0x1111111111111111111111111111111111111111"
+            "example": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53"
           },
           {
             "name": "agentId",
@@ -415,7 +432,7 @@
             "schema": {
               "type": "string"
             },
-            "example": "0x1111111111111111111111111111111111111111"
+            "example": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53"
           }
         ],
         "responses": {
@@ -818,6 +835,74 @@
                     }
                   }
                 }
+              },
+              "examples": {
+                "me": {
+                  "summary": "ME 已签名的单条笔记 · 原文",
+                  "value": {
+                    "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+                    "agentId": "personal",
+                    "version": 3,
+                    "notes": [
+                      {
+                        "id": "n2f5bc6fb9680f0ea",
+                        "title": "隐私偏好",
+                        "body": "对外转发材料之前，隐去住址、私人电话和证件号码。",
+                        "tags": [
+                          "个人信息",
+                          "脱敏",
+                          "对外披露"
+                        ],
+                        "links": [],
+                        "updatedAt": "2026-12-12T13:01:51.576Z"
+                      }
+                    ],
+                    "proof": {
+                      "root": "0x7b5c49fba2c5505469bebc70ca998792a836828d402df6df46d367f8e93d7a92",
+                      "operationId": "0x107726416f6e264ec108655b69378b5a6fedd51e91768da7041e38b7ee0bead9",
+                      "txHash": "0x28d096669f6477b80ef1d5566b662297f32a47c06de8a8de002744ddd4c9933f",
+                      "salt": "0xf31aacd8ec5815584a75239c1f7a6d211c930a203685a0c3125c9f0cbb069734",
+                      "leafIndex": 2,
+                      "siblings": [
+                        "0x0755c3145c437c0734b813181b55c998a70294ea6706ad5564c14671593a537a",
+                        "0x2f6532fd7f29dd6dc4a68d41113e8d84afd38ffde71600174025fb7664c4d321"
+                      ]
+                    }
+                  }
+                },
+                "changed": {
+                  "summary": "ME 同一条证明 · 只改正文，预期 mismatch",
+                  "value": {
+                    "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+                    "agentId": "personal",
+                    "version": 3,
+                    "notes": [
+                      {
+                        "id": "n2f5bc6fb9680f0ea",
+                        "title": "隐私偏好",
+                        "body": "对外转发材料之前，隐去住址、私人电话和证件号码。（改动）",
+                        "tags": [
+                          "个人信息",
+                          "脱敏",
+                          "对外披露"
+                        ],
+                        "links": [],
+                        "updatedAt": "2026-12-12T13:01:51.576Z"
+                      }
+                    ],
+                    "proof": {
+                      "root": "0x7b5c49fba2c5505469bebc70ca998792a836828d402df6df46d367f8e93d7a92",
+                      "operationId": "0x107726416f6e264ec108655b69378b5a6fedd51e91768da7041e38b7ee0bead9",
+                      "txHash": "0x28d096669f6477b80ef1d5566b662297f32a47c06de8a8de002744ddd4c9933f",
+                      "salt": "0xf31aacd8ec5815584a75239c1f7a6d211c930a203685a0c3125c9f0cbb069734",
+                      "leafIndex": 2,
+                      "siblings": [
+                        "0x0755c3145c437c0734b813181b55c998a70294ea6706ad5564c14671593a537a",
+                        "0x2f6532fd7f29dd6dc4a68d41113e8d84afd38ffde71600174025fb7664c4d321"
+                      ]
+                    }
+                  }
+                }
               }
             }
           }
@@ -1070,6 +1155,16 @@
                     "$ref": "#/components/schemas/Hex"
                   }
                 }
+              },
+              "examples": {
+                "me": {
+                  "summary": "仅限 dev:me 公开样例",
+                  "value": {
+                    "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+                    "agentId": "personal",
+                    "id": "0x01822164af212e888a6d4d2b39a7e3267514c3d3ca65324760420e344cbef4cc"
+                  }
+                }
               }
             }
           }
@@ -1117,7 +1212,7 @@
             "schema": {
               "$ref": "#/components/schemas/Address"
             },
-            "example": "0x1111111111111111111111111111111111111111"
+            "example": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53"
           },
           {
             "name": "agentId",
@@ -1134,7 +1229,8 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/Hex"
-            }
+            },
+            "example": "0x01822164af212e888a6d4d2b39a7e3267514c3d3ca65324760420e344cbef4cc"
           }
         ],
         "responses": {
@@ -1195,6 +1291,67 @@
                   },
                   "input": {},
                   "output": {}
+                }
+              },
+              "examples": {
+                "me": {
+                  "summary": "ME 真实签名回执 · 同时核对原始输入与输出",
+                  "value": {
+                    "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+                    "agentId": "personal",
+                    "input": {
+                      "q": "我要把一份文件发给外部合作方，哪些个人资料应该先做脱敏处理？",
+                      "includeProof": true
+                    },
+                    "output": {
+                      "mode": "model",
+                      "hits": [
+                        {
+                          "note": {
+                            "id": "n2f5bc6fb9680f0ea",
+                            "title": "隐私偏好",
+                            "body": "对外转发材料之前，隐去住址、私人电话和证件号码。",
+                            "tags": [
+                              "个人信息",
+                              "脱敏",
+                              "对外披露"
+                            ],
+                            "links": [],
+                            "updatedAt": "2026-12-12T13:01:51.576Z"
+                          },
+                          "version": 3,
+                          "reason": "该笔记涉及个人信息脱敏与对外披露规则，直接回答外部发送文件前的脱敏处理问题",
+                          "proof": {
+                            "root": "0x7b5c49fba2c5505469bebc70ca998792a836828d402df6df46d367f8e93d7a92",
+                            "operationId": "0x107726416f6e264ec108655b69378b5a6fedd51e91768da7041e38b7ee0bead9",
+                            "txHash": "0x28d096669f6477b80ef1d5566b662297f32a47c06de8a8de002744ddd4c9933f",
+                            "salt": "0xf31aacd8ec5815584a75239c1f7a6d211c930a203685a0c3125c9f0cbb069734",
+                            "leafIndex": 2,
+                            "siblings": [
+                              "0x0755c3145c437c0734b813181b55c998a70294ea6706ad5564c14671593a537a",
+                              "0x2f6532fd7f29dd6dc4a68d41113e8d84afd38ffde71600174025fb7664c4d321"
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "receipt": {
+                      "owner": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+                      "agentId": "personal",
+                      "id": "0x01822164af212e888a6d4d2b39a7e3267514c3d3ca65324760420e344cbef4cc",
+                      "source": "agent",
+                      "tool": "memory.prove",
+                      "summary": "Recall · 1 hit(s)",
+                      "at": "2026-12-12T13:02:55.426Z",
+                      "version": 3,
+                      "root": "0x7b5c49fba2c5505469bebc70ca998792a836828d402df6df46d367f8e93d7a92",
+                      "inputHash": "0x586b5a92d23d8c207a4155283215027d3cc51f3a6eb4960fd9da2395a047d957",
+                      "outputHash": "0x38d96a007665791b425034c8bfd3293eeb3a501bf0f400daac97163cb5f34153",
+                      "salt": "0xea72f587e526b0702ba31282d0ac1998a3f485093826997d45a217b4a2c3da7c",
+                      "txHash": "0xd41b1a7ef55c745af546dcac8dfedaca032045a93849d36b9d7426d5b48a8df0",
+                      "digest": "0xb09b5de95b59a8afe4092fb3c84640d26350c25752a1be8300d3787155a25383"
+                    }
+                  }
                 }
               }
             }
@@ -1373,7 +1530,7 @@
             "schema": {
               "$ref": "#/components/schemas/Address"
             },
-            "example": "0x1111111111111111111111111111111111111111"
+            "example": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53"
           },
           {
             "name": "agentId",
@@ -1700,6 +1857,10 @@
               "text",
               "model"
             ]
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "true 表示只读的 ME 测试网公开样例。省略时按 mode 处理。"
           }
         }
       },
