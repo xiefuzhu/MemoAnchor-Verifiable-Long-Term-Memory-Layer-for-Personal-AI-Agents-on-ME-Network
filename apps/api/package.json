@@ -27,6 +27,7 @@
     "me:wallet": "node scripts/wallet.ts",
     "me:bootstrap": "node scripts/bootstrap.ts",
     "me:proof": "node scripts/proof.ts",
+    "me:sample": "node scripts/review.ts && node scripts/simulate.ts --sample",
     "me:meeting": "node scripts/meeting-cli.ts",
     "me:probe": "node scripts/probe.ts",
     "me:verify": "node scripts/verify.ts"

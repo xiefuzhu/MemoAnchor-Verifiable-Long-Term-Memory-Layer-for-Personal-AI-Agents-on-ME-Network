@@ -1,10 +1,20 @@
 import { z } from 'zod'
 import { getAddress, isAddress, type Hex } from 'viem'
+import { toEvm } from './identity.ts'
 
 const text = z.string().trim().min(1).max(8000)
 const id = z.string().trim().min(1).max(120)
 export const hash = z.string().regex(/^0x[0-9a-fA-F]{64}$/).transform(v => v.toLowerCase() as Hex)
 export const owner = z.string().refine(v => isAddress(v)).transform(v => getAddress(v))
+export const identityQuery = z.object({
+  owner: z.union([owner, z.string().startsWith('me1').transform((address, ctx) => {
+    try { return toEvm(address) }
+    catch {
+      ctx.addIssue({ code: 'custom', message: 'Enter a valid ME address.' })
+      return z.NEVER
+    }
+  })])
+})
 export const scope = z.object({ owner, agentId: id })
 const version = z.number().int().positive().safe()
 const ruleId = z.enum(['publicName', 'review', 'groupByOwner'])

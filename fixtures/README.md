@@ -26,7 +26,7 @@ Use `http://127.0.0.1:8787` with JSON requests. Read `GET /health` first. GET ar
 | GET /receipt | Supply owner, agentId and the delivered operationId. Download the actual inbox JSON for the independent reader. |
 | POST /backup | Download the response as JSON. Keep the password separate. |
 | POST /verify | Send scope with backup and password, or scope and receipt. Only import a current backup after explicit consent. |
-| GET /identity | Supply owner. Keep linked, unlinked and unavailable distinct. |
+| GET /identity | Supply a public `me1…` or EVM address as owner. Keep linked, unlinked and unavailable distinct. Use the returned `address` in other calls and verify the connected signer separately. |
 
 For a live transaction, compare the connected chain and account against `prepared.chainId` and `prepared.tx.from`. Call the wallet with `{method:"eth_sendTransaction",params:[prepared.tx]}`. Keep drafts on cancellation. In local mode only, use the returned `demoOwner` and `POST /dev/send` with scope and operation ID to try the flow without a browser wallet. That route only signs locally prepared operations on a disposable local chain.
 

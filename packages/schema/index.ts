@@ -80,7 +80,7 @@ export type ApiError = {
 
 export type Routes = {
   'GET /health': [undefined, Health]
-  'GET /identity': [{ owner: Hex }, Identity]
+  'GET /identity': [{ owner: Hex | `me1${string}` }, Identity]
   'GET /history': [Scope, History]
   'GET /extraction': [{ extractionId: Hex }, Extraction]
   'GET /operation': [ApprovalRequest, SavedOperation]

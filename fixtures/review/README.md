@@ -54,4 +54,8 @@ The same server exposes `GET /history?owner=…&agentId=…` and `GET /extractio
 
 Configure [local inference](../../apps/api/README.md) and run `npm run sample:record`. Use the printed evidence directory in `npm run sample:review -- --dir "DIRECTORY"`. Each new run uses fresh accounts and salts. Do not mix data from different runs.
 
+## Replay the same commitments on ME
+
+Run `npm run me:sample` to verify the local recording and pass those three memory roots and two approval digests into a read-only call against the shared ME registry. Use `npm run me:sample -- 5803404` to reproduce [the recorded result](../../contracts/evidence/me-sample-simulation.json) if your RPC retains historical state. The transient helper uses its own address and the agent ID `release-demo`. Its state is discarded. Compare `historicalRootMatched`, `staleResult`, `currentAccepted` and `persistedHead`. No model, wallet, configuration or test funds are required.
+
 For signed ME evidence, use the [network guide](../../contracts/README.md#shared-me-testnet-registry). Anvil addresses and transaction hashes apply only to the local checkpoint.

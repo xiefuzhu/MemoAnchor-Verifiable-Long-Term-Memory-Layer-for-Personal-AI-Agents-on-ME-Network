@@ -50,7 +50,7 @@ export function createServer(options: ServerOptions) {
     ...agent.chain.target, mode: options.mode ?? (local ? 'local' : 'me'), demoOwner: local?.owner,
     modelConfigured: Boolean(model), readOnly
   }))
-  app.get('/identity', async req => lookupIdentity(input.scope.pick({ owner: true }).parse(req.query).owner, rest))
+  app.get('/identity', async req => lookupIdentity(input.identityQuery.parse(req.query).owner, rest))
   app.get('/history', async req => agent.history(input.scope.parse(req.query)))
   app.get('/extraction', async req => agent.store.extraction(input.extractionRef.parse(req.query).extractionId))
   app.get('/operation', async req => agent.saved(input.operation.parse(req.query)))
