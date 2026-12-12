@@ -45,6 +45,22 @@ npm run dev
 2. 只读模式可调用 `POST /verify`、`POST /actions/verify` 和 `POST /receipts/verify`。在 OpenAPI 的 `/verify` 选择真实样例，原文应通过，给 `notes[0].body` 追加一个空格应返回 `mismatch`。在 `/receipts/verify` 修改 `output` 也会失败。其他 POST 请求返回 `405 READ_ONLY`。
 3. 运行 `npm run me:personal` 可不启动服务独立核对三次锚定、单条 Merkle 证明、操作输入输出、事件及 ME Hub 费用，并用只读 `eth_call` 验证过期根不能用于新操作。该命令不会再调用模型或广播交易。记录中的模型名称是本次运行配置，链上签名证明的是对应输入和输出的摘要。
 
+### ME-DA 批次与回读
+
+上面的四笔交易在 ME Hub 确认。ME-DA 是独立网络，不能根据 Hub 交易成功或余额判断 DA 发布状态。以下命令在 `apps/api` 运行，不改变 Flutter 的 22 个 HTTP 接口。
+
+| 操作 | 命令 | 实际结果 |
+| --- | --- | --- |
+| 准备批次 | `npm run me:da` | 先复核四笔 Hub 存证，再写入 `.local/personal-da-packet.json` 并查询 DA 账户。此命令不签名、不广播 |
+| 核对费用 | 同上，账户已有 `udmec` 时 | 模拟 Cosmos 付款，得到 `.local/personal-da-request.json`，含 `fee` 和 Base64 编码的 `signDoc` |
+| 提交已签名批次 | `npm run me:da -- --submit` | 只接受该批次和当前序号的外部签名。交易被节点接收后继续等待区块，不把接收消息当作发布证明 |
+| 断线恢复 | `npm run me:da -- --resume` | 从本机记录的高度继续找匹配交易，不重复发送 |
+| 独立复查 | `npm run me:da -- --height <区块高度>` | 从 ME-DA 读取该高度的区块和执行结果，核验批次、付款消息与事件。只有匹配时写入 `.local/personal-da-verified.json` |
+
+当前批次为 349 字节，包含格式标识、Hub 链 ID、合约和钱包地址、Agent 键、版本号、三组记忆根和交易哈希，以及一组操作摘要和交易哈希。无笔记、提示词、模型回答、盐或 ME ID。承诺为 `Cc1fT1bmW1uXh1RwAWFA6SYTC5e0iSa4AuwC4xj/mmQ=`。生成承诺只说明批次已准备好。
+
+本样例的 DA 付款地址由公开的 Hub 签名恢复公钥，再按 Cosmos 格式派生。水龙头需要选 [DA](https://www.mec.me/en-US/faucet)，费用单位为 `udmec`。项目维护者在链 ID `me-da` 下使用 Cosmos `SIGN_MODE_DIRECT` 对解码后的 SignDoc 签名，把 64 字节 `r || s` 写成带 `0x` 的十六进制串，放入 `.local/personal-da-signature.hex`。签名文件仅留本机。其他人复查不需要钱包或签名。
+
 ### 第一轮本地联调
 
 以下步骤使用 `npm run dev` 或 `npm run dev:magpie`。
