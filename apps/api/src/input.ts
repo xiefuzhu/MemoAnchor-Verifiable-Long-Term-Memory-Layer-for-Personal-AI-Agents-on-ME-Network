@@ -1,3 +1,41 @@
 import { z } from 'zod'
+import { getAddress, isAddress } from 'viem'
 import type { Hex } from '../../../packages/schema/index.ts'
 export const hash = z.string().regex(/^0x[0-9a-fA-F]{64}$/).transform(s => s.toLowerCase() as Hex)
+
+// Proof inputs retain original whitespace. Only normal user edits are trimmed.
+const exactId = z.string().min(1).max(120)
+const exactBody = z.string().min(1).max(32000)
+const id = z.string().trim().pipe(exactId)
+const body = z.string().trim().pipe(exactBody)
+const version = z.number().int().positive().safe()
+const iso = z.iso.datetime()
+export const scope = z.object({ owner:z.string().refine(v=>isAddress(v)).transform(v=>getAddress(v)), agentId:id.refine(s => !/[\r\n]/.test(s)) })
+const fields = z.object({id, title:id, body, tags:z.array(id), links:z.array(id)})
+export const note = z.strictObject({id:exactId,title:exactId,body:exactBody,
+  tags:z.array(exactId),links:z.array(exactId),updatedAt:iso})
+export const edit = scope.extend({note:fields.partial({id:true,tags:true,links:true})})
+export const history = scope.extend({version:z.coerce.number().int().positive().safe().optional()})
+export const recall = history.extend({q:body})
+export const run = scope.extend({q:body})
+export const restore = scope.extend({version})
+export const check = restore.extend({notes:z.array(note).optional()})
+export const report = scope.extend({tool:id,summary:body,input:z.json(),output:z.json()})
+export const actionRef = scope.extend({id:hash})
+export const operation = scope.extend({operationId:hash})
+export const confirm = operation.extend({txHash:hash})
+export const receipt = scope.extend({
+  agentId:exactId,id:hash,tool:exactId,summary:exactBody,source:z.enum(['agent','reported']),at:iso,version,root:hash,
+  inputHash:hash,outputHash:hash,salt:hash,digest:hash,txHash:hash.nullable()
+})
+export const snapshot = scope.extend({
+  agentId:exactId,binding:hash.optional(),operationId:hash,version,parentRoot:hash,createdAt:iso,restoredFrom:version.nullable(),
+  salt:hash,notes:z.array(note),root:hash,txHash:hash
+})
+export const portable = scope.extend({receipt,input:z.json().optional(),output:z.json().optional()})
+export const bundle = scope.extend({
+  chainId:z.number().int().positive(),registry:scope.shape.owner,
+  versions:z.array(snapshot).min(1),actions:z.array(receipt)
+})
+export const password = z.string().min(1).max(1024)
+export const signIn = scope.extend({nonce:hash,signature:z.string().regex(/^0x[0-9a-fA-F]{130}$/).transform(s=>s as Hex)})

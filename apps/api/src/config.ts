@@ -11,10 +11,8 @@ export function configuredModel() {
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)) {
     throw Error('MODEL_TIMEOUT_MS must be a positive timer duration in milliseconds.')
   }
-  const connection = { baseURL: env.MODEL_BASE_URL, key: env.MODEL_API_KEY, timeoutMs,
-    fast: env.MODEL_FORMAT !== 'llama' && env.MODEL_THINKING === 'disabled' }
-  return { ...connection, name: env.MODEL_NAME, llama: env.MODEL_FORMAT === 'llama',
-    reviewer: env.MODEL_FORMAT !== 'llama' && env.REVIEW_MODEL_NAME ? { ...connection, name: env.REVIEW_MODEL_NAME } : undefined }
+  return { baseURL: env.MODEL_BASE_URL, key: env.MODEL_API_KEY, timeoutMs:timeoutMs ?? 45000,
+    name:env.MODEL_NAME, fast:env.MODEL_THINKING === 'disabled' }
 }
 export const dataDir = fileURLToPath(new URL('../.local/', import.meta.url))
 mkdirSync(dataDir, { recursive: true })
@@ -31,4 +29,12 @@ export function network() {
 export function registryAddress(): Address {
   if (!env.ME_REGISTRY) throw Error('Set ME_REGISTRY to the deployed MemoryRegistry address.')
   return getAddress(env.ME_REGISTRY)
+}
+
+export function listener() {
+  const port=Number(env.PORT || 8787)
+  const idleMs=Number(env.AGENT_IDLE_MS || 30_000)
+  if (!Number.isInteger(port) || port<0 || port>65535) throw Error('Invalid PORT')
+  if (!Number.isInteger(idleMs) || idleMs<1 || idleMs>2147483647) throw Error('Invalid AGENT_IDLE_MS')
+  return {port,host:'127.0.0.1',idleMs}
 }

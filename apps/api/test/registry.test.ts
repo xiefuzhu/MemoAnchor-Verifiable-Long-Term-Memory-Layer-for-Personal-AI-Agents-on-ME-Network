@@ -4,14 +4,14 @@ import { keccak256, stringToHex } from 'viem'
 import { startLocalChain } from '../scripts/local-chain.ts'
 import { Problem } from '../src/errors.ts'
 
-test('an intact historical root cannot authorize a new publication', async t => {
+test('an intact historical root cannot authorize a new action attestation', async t => {
   const local = await startLocalChain()
   t.after(local.close)
   const { chain, send, owner, other } = local
   const hash = (s: string) => keccak256(stringToHex(s))
   const v1 = { owner, agentId: 'product', version: 1, root: hash('v1'), operationId: hash('save') }
   const v2 = { ...v1, version: 2, root: hash('v2'), operationId: hash('correct') }
-  const stale = { ...v1, digest: hash('copy'), operationId: hash('share') }
+  const stale = { ...v1, digest: hash('tool receipt'), operationId: hash('share') }
   const tx = await send(await chain.preflight(v1))
   assert.ok(await chain.confirm(v1, tx))
   assert.equal(await chain.head({owner: other, agentId:'product'}), 0)

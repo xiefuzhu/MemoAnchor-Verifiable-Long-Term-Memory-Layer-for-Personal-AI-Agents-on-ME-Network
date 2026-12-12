@@ -1,0 +1,252 @@
+import { zeroHash } from 'viem'
+import type { Action, Backup, Confirmation, Hex, Memory, Note, NoteInput, Prepared, Scope, ToolReceipt, Tx } from '../../../packages/schema/index.ts'
+import { openBackup, seal } from './backup.ts'
+import type { Commitment, Registry } from './chain.ts'
+import { Problem, conflict, unavailable } from './errors.ts'
+import { canonical } from './hashing.ts'
+import { bundle } from './input.ts'
+import { actionView, checkpoint, digestOf, editNote, keyOf, markdown, record, rootOf, working,
+  type Candidate, type Checkpoint, type Workspace } from './memory.ts'
+import { actionCommitment, headOf, requireProof, verifyReceipt, verifyVersion } from './proofs.ts'
+import { recall, type Model } from './recall.ts'
+import { Store, type Pending } from './store.ts'
+
+function versionAt(state:Workspace,version:number) {
+  const item=state.versions[version-1]
+  if (!item || item.version!==version) throw new Problem(404,'UNKNOWN_VERSION','No local copy of this version.')
+  return item
+}
+
+function actionAt(state:Workspace,id:Hex) {
+  const item=state.actions.find(a=>a.id===id)
+  if (!item) throw new Problem(404,'UNKNOWN_ACTION','No action with this ID.')
+  return item
+}
+
+function unchanged(before:Workspace,now:Workspace) {
+  if (before.versions.at(-1)?.root!==now.versions.at(-1)?.root || canonical(before.work)!==canonical(now.work))
+    conflict('WORKSPACE_CHANGED','Memory changed. Refresh before retrying.')
+}
+
+export class PersonalAgent {
+  store:Store
+  chain:Registry
+  model?:Model
+
+  constructor(store:Store,chain:Registry,model?:Model) {
+    this.store=store
+    this.chain=chain
+    this.model=model
+  }
+
+  async memory(scope:Scope,version?:number):Promise<Memory> {
+    const state=this.store.read(scope)
+    const selected=version ? versionAt(state,version) : state.versions.at(-1)
+    const draft=version ? undefined : state.work
+    const head=await headOf(this.chain,scope)
+    const snapshots=await Promise.all(state.versions.map(async (item,index)=>{
+      const {version,root,parentRoot,txHash,createdAt,restoredFrom}=item
+      const proof=await verifyVersion(this.chain,scope,item,head)
+      const status=version===index+1 ? proof.status : 'mismatch' as const
+      return {version,root,parentRoot,txHash,createdAt,restoredFrom,noteCount:item.notes.length,status}
+    }))
+    const actions=await Promise.all(state.actions.map(a=>verifyReceipt(this.chain,scope,a)))
+    const result:Memory={owner:scope.owner,agentId:scope.agentId,head,version:selected?.version??0,
+      dirty:!!draft,restoredFrom:(draft??selected)?.restoredFrom??null,
+      notes:draft?.notes??selected?.notes??[],snapshots:snapshots.reverse(),actions:actions.reverse()}
+    if (draft && state.candidate) {
+      const {version,root,createdAt}=checkpoint(scope,state)
+      result.candidate={version,root,createdAt}
+    }
+    return result
+  }
+
+  async verify(scope:Scope,version:number,notes?:Note[]) {
+    const item=versionAt(this.store.read(scope),version)
+    return verifyVersion(this.chain,scope,item,await headOf(this.chain,scope),notes)
+  }
+
+  // Never silently substitute an out-of-date local copy for the live agent.
+  async context(scope:Scope,version?:number) {
+    const state=this.store.read(scope)
+    const item=version ? versionAt(state,version) : state.versions.at(-1)
+    const head=await headOf(this.chain,scope)
+    if (head===null) unavailable()
+    if (item) requireProof((await verifyVersion(this.chain,scope,item,head)).status)
+    if (!version && head!==state.versions.length) conflict('STALE_VERSION','Import the latest signed history first.')
+    if (!version && state.candidate) checkpoint(scope,state)
+    return {state,item,notes:version ? item!.notes : working(state)}
+  }
+
+  async edit(scope:Scope,note:NoteInput) {
+    const {state}=await this.context(scope)
+    this.store.update(scope,now=>{ unchanged(state,now); editNote(now,note) })
+    return this.memory(scope)
+  }
+
+  async rollback(scope:Scope,version:number) {
+    const {state,notes}=await this.context(scope,version)
+    this.store.update(scope,now=>{
+      unchanged(state,now)
+      now.work={notes,restoredFrom:version}
+      delete now.candidate
+    })
+    return this.memory(scope)
+  }
+
+  async recall(scope:Scope,q:string,version?:number) {
+    const {state,item,notes}=await this.context(scope,version)
+    return recall(notes,version??(state.work ? null : item?.version??null),q,this.model)
+  }
+
+  async exportNotes(scope:Scope) {
+    return markdown((await this.context(scope)).notes)
+  }
+
+  // Freeze one salted root before the tool runs. Subsequent edits cannot rebind its receipt.
+  async source(scope:Scope) {
+    const {state,item}=await this.context(scope)
+    if (!state.work && !item) conflict('EMPTY_MEMORY','Save a note first.')
+    if (!state.work) return item!
+    return this.store.update(scope,now=>{ unchanged(state,now); return checkpoint(scope,now) })
+  }
+
+  async run(scope:Scope,q:string) {
+    const source=await this.source(scope)
+    const result=await recall(source.notes,'txHash' in source ? source.version : null,q,this.model)
+    const event=record(scope,source,'agent','memory.recall','Recall · '+result.hits.length+' hit(s)',{q},result)
+    this.store.update(scope,state=>state.actions.push(event))
+    return {recall:result,action:actionView(event,'local')}
+  }
+
+  async report(scope:Scope,data:{tool:string;summary:string;input:unknown;output:unknown}) {
+    const event=record(scope,await this.source(scope),'reported',data.tool,data.summary,data.input,data.output)
+    this.store.update(scope,state=>state.actions.push(event))
+    return actionView(event,'local')
+  }
+
+  receipt(scope:Scope,id:Hex) { return actionAt(this.store.read(scope),id) }
+
+  async snapshot(scope:Scope):Promise<Prepared> {
+    const {state}=await this.context(scope)
+    const snapshot=this.store.update(scope,now=>{ unchanged(state,now); return checkpoint(scope,now) })
+    return this.prepare(scope,snapshot,snapshot)
+  }
+
+  async anchor(scope:Scope,id:Hex):Promise<Prepared> {
+    const state=this.store.read(scope)
+    const event=actionAt(state,id)
+    if (event.txHash) conflict('OPERATION_USED','The action already has a signed receipt.')
+    if (keyOf(event)!==keyOf(scope) || digestOf(event)!==event.digest)
+      conflict('PROOF_MISMATCH','The local receipt was modified.')
+    const snapshot=state.versions[event.version-1]
+    if (!snapshot || snapshot.root!==event.root)
+      conflict('SNAPSHOT_REQUIRED','Sign the exact memory snapshot used by this action first.')
+    requireProof((await verifyVersion(this.chain,scope,snapshot,await headOf(this.chain,scope))).status)
+    return this.prepare(scope,actionCommitment(event))
+  }
+
+  private async prepare(scope:Scope,c:Commitment,snapshot?:Candidate) {
+    const {operationId,version,root,digest}=c
+    const tx=await this.chain.preflight(c)
+    const request:Prepared={...this.chain.target,kind:snapshot?'snapshot':'action',operationId,version,root,
+      ...(digest ? {digest} : {}),tx}
+    this.store.save(scope,{request,snapshot})
+    return request
+  }
+
+  operation(scope:Scope,id:Hex) {
+    const pending=this.store.operation(scope,id)
+    return pending.confirmation??pending.request
+  }
+
+  private commitment(scope:Scope,id:Hex,pending:Pending):Commitment {
+    const {request,snapshot}=pending
+    const event=snapshot ? undefined : this.receipt(scope,id)
+    const c=snapshot ?? actionCommitment(event!)
+    if (keyOf(c)!==keyOf(scope) || c.operationId!==id || request.operationId!==id ||
+        request.version!==c.version || request.root!==c.root || request.chainId!==this.chain.target.chainId ||
+        request.registry!==this.chain.target.registry || canonical(this.chain.transaction(c))!==canonical(request.tx) ||
+        (snapshot && rootOf(snapshot)!==snapshot.root) ||
+        (event && (digestOf(event)!==event.digest || event.digest!==request.digest)))
+      conflict('PROOF_MISMATCH','The prepared operation was modified.')
+    return c
+  }
+
+  async sendLocal(scope:Scope,id:Hex,send:(tx:Tx)=>Promise<Hex>) {
+    const pending=this.store.operation(scope,id)
+    if (pending.confirmation) return {txHash:pending.confirmation.txHash}
+    const c=this.commitment(scope,id,pending)
+    const txHash=await send(await this.chain.preflight(c))
+    this.store.save(scope,{...pending,confirmation:{status:'pending',operationId:id,txHash}})
+    return {txHash}
+  }
+
+  async confirm(scope:Scope,id:Hex,txHash:Hex):Promise<Confirmation> {
+    const pending=this.store.operation(scope,id)
+    if (pending.confirmation?.status==='confirmed') {
+      if (pending.confirmation.txHash!==txHash) conflict('TX_MISMATCH','Already confirmed with another transaction.')
+      return pending.confirmation
+    }
+    const c=this.commitment(scope,id,pending)
+    const mined=await this.chain.confirm(c,txHash)
+    const confirmation:Confirmation={status:mined?'confirmed':'pending',operationId:id,txHash}
+    this.store.update(scope,state=>{
+      const current=this.store.operation(scope,id)
+      if (current.confirmation?.status==='confirmed') return
+      if (mined) {
+        const {snapshot}=pending
+        if (snapshot) {
+          const last=state.versions.at(-1)
+          if (snapshot.version!==state.versions.length+1 || snapshot.parentRoot!==(last?.root??zeroHash))
+            conflict('STALE_VERSION','Refresh the local history before confirming.')
+          state.versions.push({...snapshot,txHash})
+          if (state.candidate?.operationId===id) delete state.work
+          delete state.candidate
+        } else actionAt(state,id).txHash=txHash
+      }
+      this.store.save(scope,{...pending,confirmation})
+    })
+    return confirmation
+  }
+
+  async backup(scope:Scope,password:string) {
+    const state=this.store.read(scope)
+    if (!state.versions.length) conflict('SNAPSHOT_REQUIRED','Anchor the first snapshot before exporting.')
+    const actions=state.actions.filter(a=>a.txHash)
+    const data={owner:scope.owner,agentId:scope.agentId,...this.chain.target,versions:state.versions,actions}
+    await this.validateHistory(scope,data.versions,actions)
+    return seal(data,password)
+  }
+
+  private async validateHistory(scope:Scope,versions:Checkpoint[],actions:ToolReceipt[]) {
+    const head=await headOf(this.chain,scope)
+    if (head===null) unavailable()
+    if (head!==versions.length) conflict('STALE_VERSION','The backup must contain the complete current history.')
+    for (const [i,item] of versions.entries()) {
+      if (item.version!==i+1 || item.parentRoot!==(versions[i-1]?.root??zeroHash))
+        conflict('PROOF_MISMATCH','Broken version chain.')
+      requireProof((await verifyVersion(this.chain,scope,item,head)).status)
+    }
+    for (const action of actions) {
+      if (versions[action.version-1]?.root!==action.root) conflict('PROOF_MISMATCH','Wrong action root.')
+      requireProof((await verifyReceipt(this.chain,scope,action)).status)
+    }
+  }
+
+  async import(scope:Scope,password:string,backup:Backup) {
+    const data=bundle.parse(await openBackup(backup,password))
+    if (keyOf(data)!==keyOf(scope) || data.chainId!==this.chain.target.chainId || data.registry!==this.chain.target.registry)
+      conflict('SCOPE_MISMATCH','Backup belongs to another owner, agent or network.')
+    await this.validateHistory(scope,data.versions,data.actions)
+    this.store.update(scope,state=>{
+      if (state.work) conflict('UNSAVED_CHANGES','Save the local draft before importing.')
+      const binding=data.versions.at(-1)?.binding
+      if (binding && state.binding!==binding) conflict('BINDING_MISMATCH','Sign in with the linked ME ID before importing.')
+      const imported=new Set(data.actions.map(a=>a.id))
+      state.versions=data.versions
+      state.actions=[...data.actions,...state.actions.filter(a=>!imported.has(a.id))]
+    })
+    return this.memory(scope)
+  }
+}

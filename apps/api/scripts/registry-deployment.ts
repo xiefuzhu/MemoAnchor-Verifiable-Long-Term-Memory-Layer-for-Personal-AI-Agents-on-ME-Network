@@ -19,7 +19,7 @@ export async function inspectDeployment(client: PublicClient, chainId: number, o
 }
 
 // Derive the probe solely from public deployment data so a refresh can never
-// change the operation during a pending transaction. No meeting text is involved.
+// change the operation during a pending transaction. No personal notes are involved.
 export function firstCommitment(chainId: number, registry: Address, owner: Address, deploymentHash: Hex): Commitment {
   const operationId = hashOf('registry-connectivity-v1', { chainId, registry: getAddress(registry), owner, deploymentHash })
   const agentId = 'connectivity-' + operationId.slice(2, 14)

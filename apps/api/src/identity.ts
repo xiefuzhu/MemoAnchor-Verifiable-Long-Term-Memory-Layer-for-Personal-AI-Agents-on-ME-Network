@@ -13,10 +13,11 @@ export function toEvm(input: string) {
 
 // Match the public Hub REST calls used by openmetaearth/meta-earth-js-sdk.
 // A positive result only asserts an address association. No identity data is returned.
-export async function lookupIdentity(owner: Address, base?: string): Promise<Identity> {
+export type IdentityLookup = (owner: Address) => Promise<{identity:Identity; did?:string}>
+export async function resolveIdentity(owner: Address, base?: string): ReturnType<IdentityLookup> {
   const meAddress = toMe(owner)
   const fallback: Identity = { address: owner, meAddress, status: 'unavailable' }
-  if (!base) return fallback
+  if (!base) return {identity:fallback}
   const paths = {
     sub: '/metaearth/kyc/QuerySubAccountDidResponse?sub_account=',
     main: '/metaearth/did/did?address='
@@ -37,8 +38,12 @@ export async function lookupIdentity(owner: Address, base?: string): Promise<Ide
       if (!json.info?.did) continue
       const linked = via === 'main' ? json.info.address : json.info.sub_account ?? json.info.subAccount
       if (linked !== meAddress) { failed = true; continue }
-      return { address: owner, meAddress, status: 'linked', via }
+      return {identity:{address:owner,meAddress,status:'linked',via},did:json.info.did}
     } catch { failed = true }
   }
-  return { ...fallback, status: failed ? 'unavailable' : 'unlinked' }
+  return {identity:{ ...fallback, status: failed ? 'unavailable' : 'unlinked' }}
+}
+
+export async function lookupIdentity(owner:Address,base?:string):Promise<Identity> {
+  return (await resolveIdentity(owner,base)).identity
 }

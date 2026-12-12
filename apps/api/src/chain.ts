@@ -86,7 +86,7 @@ export class Registry {
       if (data.errorName === 'StaleVersion') {
         const [supplied, current] = data.args as [bigint, bigint]
         const historical = await this.root(c, Number(supplied), blockNumber)
-        throw new Problem(409, 'STALE_VERSION', 'Rebuild the preview from the current memory.', {
+        throw new Problem(409, 'STALE_VERSION', 'Refresh the current memory and prepare the operation again.', {
           version: Number(supplied), head: Number(current), canApprove: false,
           rootMatches: c.digest ? historical === c.root : null, blockNumber: blockNumber.toString(),
           revertData: encodeErrorResult({ abi, errorName: 'StaleVersion', args: [supplied, current] }),

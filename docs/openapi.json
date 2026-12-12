@@ -2,13 +2,13 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MemoAnchor 个人 Agent 接口",
-    "version": "1.0.0-preview",
-    "description": "当前服务仅实现四个 GET 只读模拟接口。其他 18 项按共享类型列出后续约定，模拟环境调用均为 404。样本哈希、验签状态和账户只供界面展示。不得用样本发起签名。"
+    "version": "1.0.0",
+    "description": "从 GET /health 读取 mode。在本机 npm run dev 启动独立 EVM，演示地址可免登录。npm start 使用 ME 测试网和钱包签名。npm run mock 只响应四个 GET 示例。所有示例值均不可用于签名。"
   },
   "servers": [
     {
       "url": "http://127.0.0.1:8787",
-      "description": "本机 npm run mock"
+      "description": "本机 API 服务"
     },
     {
       "url": "http://10.0.2.2:8787",
@@ -17,37 +17,36 @@
   ],
   "tags": [
     {
-      "name": "已提供 · 只读模拟"
+      "name": "基本信息"
     },
     {
-      "name": "仅约定 · 身份"
+      "name": "身份与会话"
     },
     {
-      "name": "仅约定 · 记忆"
+      "name": "记忆与检索"
     },
     {
-      "name": "仅约定 · 审计"
+      "name": "操作回执"
     },
     {
-      "name": "仅约定 · 迁移"
+      "name": "跨端迁移"
     },
     {
-      "name": "仅约定 · 交易"
+      "name": "交易"
     }
   ],
   "paths": {
     "/health": {
       "get": {
         "tags": [
-          "已提供 · 只读模拟"
+          "基本信息"
         ],
-        "summary": "[模拟] 读取服务模式",
+        "summary": "读取服务模式",
         "operationId": "getHealth",
-        "description": "固定为 mock。读取 demoOwner 和 agentId 后再查询工作区。",
-        "x-implementation": "mock-only",
+        "description": "真实服务先读模式、链和地址。mock 与 local 返回 demoOwner。ME 模式需用户提供 EVM 地址。",
         "responses": {
           "200": {
-            "description": "示例数据",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -63,19 +62,26 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "mock",
+          "local",
+          "me"
+        ]
       }
     },
     "/memory": {
       "get": {
         "tags": [
-          "已提供 · 只读模拟"
+          "记忆与检索"
         ],
-        "summary": "[模拟] 读取记忆与时间轴",
+        "summary": "读取记忆与时间轴",
         "operationId": "getMemory",
-        "description": "按约定发送工作区参数。模拟服务仅识别 version=1，返回前两条笔记并保留完整的时间轴与审计列表。其他版本默认返回 v2。",
-        "x-implementation": "mock-only",
+        "description": "按工作区和可选版本读取笔记、时间轴与回执。草稿没有交易哈希。响应示例取自 mock。",
         "parameters": [
           {
             "name": "owner",
@@ -107,7 +113,7 @@
         ],
         "responses": {
           "200": {
-            "description": "示例数据",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -273,19 +279,32 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "mock",
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/recall": {
       "get": {
         "tags": [
-          "已提供 · 只读模拟"
+          "记忆与检索"
         ],
-        "summary": "[模拟] 回溯命中示例",
+        "summary": "检索记忆",
         "operationId": "getRecall",
-        "description": "模拟服务固定返回旅行偏好。查询和版本不会改变样本。",
-        "x-implementation": "mock-only",
+        "description": "text 按本地分词检索，model 按标题、标签与关联选择笔记。命中草稿时 version 为 null。",
         "parameters": [
           {
             "name": "owner",
@@ -326,7 +345,7 @@
         ],
         "responses": {
           "200": {
-            "description": "示例数据",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -354,19 +373,32 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "mock",
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/identity": {
       "get": {
         "tags": [
-          "已提供 · 只读模拟"
+          "身份与会话"
         ],
-        "summary": "[模拟] 读取身份状态",
+        "summary": "读取身份状态",
         "operationId": "getIdentity",
-        "description": "模拟服务固定返回 unavailable，不查询真实身份。",
-        "x-implementation": "mock-only",
+        "description": "公开查询主账户或子账户地址关联，支持 me1… 或 0x…，不证明钱包控制权。",
         "parameters": [
           {
             "name": "owner",
@@ -380,7 +412,7 @@
         ],
         "responses": {
           "200": {
-            "description": "示例数据",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -393,19 +425,26 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "mock",
+          "local",
+          "me"
+        ]
       }
     },
     "/auth/challenge": {
       "post": {
         "tags": [
-          "仅约定 · 身份"
+          "身份与会话"
         ],
-        "summary": "[仅约定] 申请签名挑战",
+        "summary": "申请签名挑战",
         "operationId": "postAuthChallenge",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "向钱包展示原始 message，五分钟内进行一次 EIP-191 签名。",
         "requestBody": {
           "required": true,
           "content": {
@@ -430,7 +469,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -456,33 +495,24 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/auth/challenge not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ]
       }
     },
     "/auth/verify": {
       "post": {
         "tags": [
-          "仅约定 · 身份"
+          "身份与会话"
         ],
-        "summary": "[仅约定] 验证签名",
+        "summary": "验证签名",
         "operationId": "postAuthVerify",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "签名成功后返回绑定工作区的八小时 Bearer token 和 ME ID 地址关联状态。",
         "requestBody": {
           "required": true,
           "content": {
@@ -515,7 +545,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -524,33 +554,24 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/auth/verify not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ]
       }
     },
     "/agent/run": {
       "post": {
         "tags": [
-          "仅约定 · 记忆"
+          "记忆与检索"
         ],
-        "summary": "[仅约定] 请求 Agent 回溯并记录操作",
+        "summary": "请求 Agent 回溯并记录操作",
         "operationId": "postAgentRun",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "实际执行记忆检索，返回结果与 source=agent 的本地回执。",
         "requestBody": {
           "required": true,
           "content": {
@@ -579,7 +600,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -600,33 +621,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/agent/run not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/notes": {
       "post": {
         "tags": [
-          "仅约定 · 记忆"
+          "记忆与检索"
         ],
-        "summary": "[仅约定] 保存笔记",
+        "summary": "保存笔记",
         "operationId": "postNotes",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "新增时省略 id，编辑时使用现有 id。links 引用同一工作区的笔记。",
         "requestBody": {
           "required": true,
           "content": {
@@ -655,7 +673,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -664,33 +682,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/notes not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/snapshots": {
       "post": {
         "tags": [
-          "仅约定 · 记忆"
+          "记忆与检索"
         ],
-        "summary": "[仅约定] 准备快照交易",
+        "summary": "准备快照交易",
         "operationId": "postSnapshots",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "固定并预检待签名记忆根。用户签名并确认后才进入历史。",
         "requestBody": {
           "required": true,
           "content": {
@@ -715,7 +730,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -724,33 +739,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/snapshots not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/verify": {
       "post": {
         "tags": [
-          "仅约定 · 记忆"
+          "记忆与检索"
         ],
-        "summary": "[仅约定] 核验记忆内容",
+        "summary": "核验记忆内容",
         "operationId": "postVerify",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "可提交完整 notes 副本进行对比，不修改原始快照。",
         "requestBody": {
           "required": true,
           "content": {
@@ -785,7 +797,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -794,33 +806,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/verify not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/rollback": {
       "post": {
         "tags": [
-          "仅约定 · 记忆"
+          "记忆与检索"
         ],
-        "summary": "[仅约定] 恢复历史工作副本",
+        "summary": "恢复历史工作副本",
         "operationId": "postRollback",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "恢复为本机草稿，下次签名会追加一个新版本。",
         "requestBody": {
           "required": true,
           "content": {
@@ -849,7 +858,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -858,33 +867,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/rollback not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/actions": {
       "post": {
         "tags": [
-          "仅约定 · 审计"
+          "操作回执"
         ],
-        "summary": "[仅约定] 记录工具调用",
+        "summary": "记录工具调用",
         "operationId": "postActions",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "外部上报工具调用，source=reported。input 和 output 只保存带盐摘要。",
         "requestBody": {
           "required": true,
           "content": {
@@ -921,7 +927,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -930,33 +936,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/actions not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/actions/anchor": {
       "post": {
         "tags": [
-          "仅约定 · 审计"
+          "操作回执"
         ],
-        "summary": "[仅约定] 准备审计存证交易",
+        "summary": "准备审计存证交易",
         "operationId": "postActionsAnchor",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "准备对已确认当前记忆根的操作摘要签名。",
         "requestBody": {
           "required": true,
           "content": {
@@ -985,7 +988,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -994,33 +997,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/actions/anchor not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/actions/verify": {
       "post": {
         "tags": [
-          "仅约定 · 审计"
+          "操作回执"
         ],
-        "summary": "[仅约定] 核验审计摘要",
+        "summary": "核验审计摘要",
         "operationId": "postActionsVerify",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "核对本机回执与签名交易。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1049,7 +1049,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -1058,33 +1058,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/actions/verify not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/actions/receipt": {
       "get": {
         "tags": [
-          "仅约定 · 审计"
+          "操作回执"
         ],
-        "summary": "[仅约定] 导出操作回执",
+        "summary": "导出操作回执",
         "operationId": "getActionsReceipt",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "导出可独立验证的回执，不含原始输入和输出。",
         "parameters": [
           {
             "name": "owner",
@@ -1115,7 +1112,7 @@
         ],
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -1124,33 +1121,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route GET:/actions/receipt not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/receipts/verify": {
       "post": {
         "tags": [
-          "仅约定 · 审计"
+          "操作回执"
         ],
-        "summary": "[仅约定] 核验外部回执",
+        "summary": "核验外部回执",
         "operationId": "postReceiptsVerify",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "核对提交的回执，可额外提交 input 和 output 验证原始载荷。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1171,7 +1165,9 @@
                   },
                   "receipt": {
                     "$ref": "#/components/schemas/ToolReceipt"
-                  }
+                  },
+                  "input": {},
+                  "output": {}
                 }
               }
             }
@@ -1179,7 +1175,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -1188,33 +1184,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/receipts/verify not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/backup": {
       "post": {
         "tags": [
-          "仅约定 · 迁移"
+          "跨端迁移"
         ],
-        "summary": "[仅约定] 导出加密备份",
+        "summary": "导出加密备份",
         "operationId": "postBackup",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "导出已签名历史与回执，排除未签名草稿和本地回执。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1244,7 +1237,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -1253,33 +1246,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/backup not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/import": {
       "post": {
         "tags": [
-          "仅约定 · 迁移"
+          "跨端迁移"
         ],
-        "summary": "[仅约定] 导入加密备份",
+        "summary": "导入加密备份",
         "operationId": "postImport",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "校验密码、所有权、网络、历史与回执，然后写入本地工作区。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1313,7 +1303,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -1322,33 +1312,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/import not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/notes/export": {
       "get": {
         "tags": [
-          "仅约定 · 迁移"
+          "跨端迁移"
         ],
-        "summary": "[仅约定] 读取 Markdown 导出内容",
+        "summary": "读取 Markdown 导出内容",
         "operationId": "getNotesExport",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "导出 MEMORY.md 索引和各笔记的 Markdown 正文。",
         "parameters": [
           {
             "name": "owner",
@@ -1371,7 +1358,7 @@
         ],
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -1407,33 +1394,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route GET:/notes/export not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/operation": {
       "get": {
         "tags": [
-          "仅约定 · 交易"
+          "交易"
         ],
-        "summary": "[仅约定] 恢复交易状态",
+        "summary": "恢复交易状态",
         "operationId": "getOperation",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "断线后恢复待签请求或交易状态。",
         "parameters": [
           {
             "name": "owner",
@@ -1464,7 +1448,7 @@
         ],
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -1480,33 +1464,30 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route GET:/operation not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     },
     "/dev/send": {
       "post": {
         "tags": [
-          "仅约定 · 交易"
+          "交易"
         ],
-        "summary": "[仅约定] 仅限本地链的测试发送",
+        "summary": "仅限本地链的测试发送",
         "operationId": "postDevSend",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "仅 npm run dev 和 dev:magpie 注册。用临时钱包发送本机准备的交易。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1535,7 +1516,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -1552,33 +1533,23 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/dev/send not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local"
+        ]
       }
     },
     "/confirm": {
       "post": {
         "tags": [
-          "仅约定 · 交易"
+          "交易"
         ],
-        "summary": "[仅约定] 确认交易",
+        "summary": "确认交易",
         "operationId": "postConfirm",
-        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
-        "x-implementation": "contract-only",
+        "description": "校验发送方、目标、调用数据与事件。pending 时使用相同哈希重试。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1611,7 +1582,7 @@
         },
         "responses": {
           "200": {
-            "description": "预留的成功类型，当前不可调用",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
@@ -1620,22 +1591,20 @@
               }
             }
           },
-          "404": {
-            "description": "模拟服务当前返回",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MockNotFound"
-                },
-                "example": {
-                  "message": "Route POST:/confirm not found",
-                  "error": "Not Found",
-                  "statusCode": 404
-                }
-              }
-            }
+          "default": {
+            "$ref": "#/components/responses/ApiError"
           }
-        }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
       }
     }
   },
@@ -1986,6 +1955,26 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Action"
+            }
+          },
+          "candidate": {
+            "type": "object",
+            "required": [
+              "version",
+              "root",
+              "createdAt"
+            ],
+            "properties": {
+              "version": {
+                "type": "integer"
+              },
+              "root": {
+                "$ref": "#/components/schemas/Hex"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
             }
           }
         }
@@ -2352,23 +2341,23 @@
             "type": "string"
           }
         }
-      },
-      "MockNotFound": {
-        "type": "object",
-        "required": [
-          "message",
-          "error",
-          "statusCode"
-        ],
-        "properties": {
-          "message": {
-            "type": "string"
-          },
-          "error": {
-            "type": "string"
-          },
-          "statusCode": {
-            "type": "integer"
+      }
+    },
+    "securitySchemes": {
+      "wallet": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "ME 模式的 /auth/verify 返回的 token，绑定 owner 和 agentId。"
+      }
+    },
+    "responses": {
+      "ApiError": {
+        "description": "真实服务返回的 HTTP 错误",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
           }
         }
       }

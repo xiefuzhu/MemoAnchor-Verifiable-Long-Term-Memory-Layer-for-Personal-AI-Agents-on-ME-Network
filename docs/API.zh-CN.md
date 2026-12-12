@@ -1,85 +1,104 @@
 # MemoAnchor 个人 Agent 接口
 
-**当前联调范围为 4 个只读模拟接口。** 其余 18 个接口只有类型约定，尚未提供服务。本文以当前 `main` 的 [Routes](../packages/schema/index.ts)、[模拟服务](../apps/api/scripts/mock.ts) 和 [示例数据](../fixtures/agent.json) 为准。[OpenAPI 3.1 文件](openapi.json) 可导入 Apifox 或 Swagger。
+[OpenAPI 3.1](openapi.json) · [共享类型](../packages/schema/index.ts) · [HTTP 路由](../apps/api/src/server.ts)
 
-## 一分钟联调
+## Flutter 联调
 
-在仓库根目录使用 Node.js 24.12 或更高版本。首次安装依赖后，后续启动只需在 `apps/api` 执行 `npm run mock`。
+从 `main` 拉取，使用 Node.js 24.12+。在仓库根目录执行以下命令。`npm ci` 只需在首次安装或依赖变化时运行，保留可选依赖以便启动 Anvil。
 
 ```bash
 cd apps/api
 npm ci
-npm run mock
+npm run dev
 ```
 
-| 运行位置 | API 根地址 |
-| --- | --- |
-| 后端所在电脑 | `http://127.0.0.1:8787` |
-| [Android 官方模拟器](https://developer.android.com/studio/run/emulator-networking-address) | `http://10.0.2.2:8787` |
-| Android USB 真机，已连接 ADB | 在电脑运行 `adb reverse tcp:8787 tcp:8787` 后使用 `http://127.0.0.1:8787` |
+启动后先读 [GET /health](http://127.0.0.1:8787/health)，从 `demoOwner` 和 `agentId` 取得工作区。`dev` 每次启动都换地址，勿固定示例地址。它会在独立本地 EVM 上部署合约，用虚构的个人笔记生成两版快照、一条已签名的检索回执。关闭后丢弃本轮数据。
 
-服务仅监听电脑回环地址。端口由 `PORT` 指定，默认 `8787`。GET 参数放在查询字符串中，中文查询使用 UTF-8 URL 编码。响应为 JSON 对象，无统一的 `data` 外层。模拟服务无需登录、钱包、模型或测试币。请使用虚构信息。
+| 命令 | /health.mode | 适用范围 | 签名方式 |
+| --- | --- | --- | --- |
+| `npm run dev` | `local` | 全部 22 个接口，本地文本检索 | 演示地址免登录，使用 `/dev/send` |
+| `npm run dev:magpie` | `local` | 同上，检索调用本机 `127.0.0.1:3425/v1` 的 `zhipu/glm-5.3-flash` | 同上 |
+| `npm start` | `me` | ME 测试网，SQLite 持久化，21 个接口 | 钱包登录和签名，无 `/dev/send` |
+| `npm run mock` | `mock` | 仅 `/health`、`/memory`、`/recall`、`/identity` 四个固定 GET 示例 | 不签名，所有状态均为示意 |
 
-## 当前可调的 4 个接口
+一次启动一种模式。电脑访问 `http://127.0.0.1:8787`，[Android 官方模拟器](https://developer.android.com/studio/run/emulator-networking-address) 用 `http://10.0.2.2:8787`，Android USB 真机可先在电脑执行 `adb reverse tcp:8787 tcp:8787` 后用回环地址。可用 `PORT` 换端口。服务仅监听电脑回环地址。
 
-| 请求 | 按正式约定传参 | 现在实际返回 |
+下文 `S` 表示顶层字段 `owner`（0x 开头的 EVM 地址）和 `agentId`（建议 `personal`）。GET 用 UTF-8 查询参数，POST 用 `application/json`，无 `data` 外层。版本是正整数，时间为 UTC ISO 8601。哈希、地址和交易数据保留 0x 前缀。
+
+### 第一轮联调
+
+1. `GET /memory?owner=…&agentId=personal` 取当前视图，再加 `&version=1` 取历史视图。快照按版本降序，历史视图保留时间轴和操作列表。
+2. `POST /verify` 传 `S + version:2`。复制 v2 的 `notes`，只改一处正文或关联，再将完整副本一起提交。应分别得到 `current` 和 `mismatch`，原件不变。
+3. `POST /rollback` 传 `S + version:1`。现在 `dirty=true`、`restoredFrom=1`，链上 `head` 仍为 2。此操作替换本机草稿。
+4. `POST /snapshots` 传 S，保存返回的 `operationId`。向 `POST /dev/send` 传 `S + operationId` 得到 `txHash`。向 `POST /confirm` 传 `S + operationId + txHash`。确认后再读 `/memory`，出现 v3，v1 和 v2 仍可核验。
+5. `POST /agent/run` 传 `S + q`，例如“我出行时的交通偏好”。收到 `recall` 和 `action`。向 `POST /actions/anchor` 传 `S + id`，其中 `id=action.id`，复用第 4 步发送及确认。`POST /actions/verify` 传 `S + id`，预期 `verified`。
+
+### 记忆与检索
+
+| 接口 | 输入 | 结果 |
 | --- | --- | --- |
-| `GET /health` | 无 | 固定 `mode=mock`、`demoOwner`、`agentId=personal`、`recall=text`、`chainId=0`、零合约地址 |
-| `GET /memory` | `owner`、`agentId`，可选 `version` | 默认 v2，3 条笔记、2 个快照、1 条操作。只有 `version=1` 返回 v1 的 2 条笔记。 |
-| `GET /recall` | `owner`、`agentId`、`q`，可选 `version` | 固定返回旅行偏好 `n1`。查询文本与版本不影响模拟结果。 |
-| `GET /identity` | `owner` | 固定返回示例地址、空 `meAddress` 和 `status=unavailable`。未查询真实身份。 |
+| `GET /health` | 无 | `mode, chainId, registry, agentId, recall, demoOwner?` |
+| `GET /memory` | S + `version?` | `Memory`，含 `head, version, dirty, restoredFrom, notes, snapshots, actions, candidate?` |
+| `POST /notes` | S + `note:{title,body,id?,tags?,links?}` | `Memory`。省略 ID 新增，传现有 ID 更新。省略标签或关联保留原值，空数组清空 |
+| `GET /recall` | S + `q, version?` | `{mode,hits:[{note,version,reason}]}`，只读 |
+| `POST /agent/run` | S + `q` | 实际执行 `memory.recall`，返回 `{recall,action}` |
+| `GET /notes/export` | S | `{index,pages:[{id,markdown}]}`，对应 `MEMORY.md` 与 `notes/<id>.md` |
+| `POST /snapshots` | S | `Prepared`，无变化时返回 `409 UNCHANGED` |
+| `POST /verify` | S + `version, notes?` | `{status,version,root,computedRoot,head}`。省略笔记时检查该版存档 |
+| `POST /rollback` | S + `version` | 校验历史版本，恢复为工作副本，返回 `Memory` |
 
-首先读取 `/health`，用 `demoOwner` 和 `agentId` 组成工作区。模拟服务忽略账户和项目筛选。不能用它验证用户隔离。所有示例中的地址、根、交易哈希和 `verified` 状态都只供界面展示。**`mode=mock` 时始终显示“示例”，不要请求签名或显示真实 ME 验证成功。**
+笔记含 `id,title,body,tags,links,updatedAt`。`links` 指向同一工作区中的笔记 ID。核验时提交该版的完整笔记数组，保留原始空白、时间、标签和关联顺序。笔记展示顺序不影响 Merkle Root。
 
-可直接打开 [服务信息](http://127.0.0.1:8787/health) · [当前记忆](http://127.0.0.1:8787/memory?owner=0x1111111111111111111111111111111111111111&agentId=personal) · [查看 v1](http://127.0.0.1:8787/memory?owner=0x1111111111111111111111111111111111111111&agentId=personal&version=1) · [回溯示例](http://127.0.0.1:8787/recall?owner=0x1111111111111111111111111111111111111111&agentId=personal&q=travel) · [身份状态](http://127.0.0.1:8787/identity?owner=0x1111111111111111111111111111111111111111)
+`head` 是链上最高版本，无法读取时为 `null`。`version` 是选中版本或草稿基于的版本，新工作区为 0。`dirty=true` 表示本地有修改，命中草稿时 `hits[].version=null`。停止编辑默认 30 秒后自动形成 `candidate:{version,root,createdAt}`。手动存证或 Agent 执行会提前固定候选根。候选没有交易哈希，不能显示为已上链。签名期间继续编辑，确认只提交签名对应的版本，后续修改保留为草稿。
 
-### 从哪个字段取数据
+`recall=text` 使用本地分词，`model` 只将问题、笔记标题、标签、ID 和关联发送给配置的模型，正文在本地按命中 ID 取回。模型失败返回 `502 MODEL_UNAVAILABLE`，无匹配则正常返回 `hits:[]`。真实查询可能含敏感内容，建议优先通过 POST 调用并避免记录请求体。
 
-| 展示内容 | 字段与含义 |
-| --- | --- |
-| 时间轴 | `memory.snapshots[]` 中的 `version`、`createdAt`、`noteCount`、`status`。`root` 是本版根，`parentRoot` 是前版根。`txHash` 为交易哈希。 |
-| 当前视图 | `memory.version` 是所选版本，`head` 是链上最新版本，可为 `null`。v1 示例中 `version=1` 且 `head=2`。`dirty` 表示本地未存证修改，`restoredFrom` 可为 `null`。 |
-| 关联图 | `memory.notes[]` 包含 `id/title/body/tags/links/updatedAt`。`links` 按笔记 ID 关联。示例 v1 只截取前两条笔记，`n2` 仍引用未返回的 `n3`，可跳过该边。 |
-| 回溯结果 | `recall.mode` 为 `text` 或 `model`。`hits[]` 的 `note` 为笔记对象，`reason` 为命中原因，`version` 可为空。 |
-| 操作审计 | `memory.actions[]` 的 `tool/summary/at` 描述操作，`version/root` 指向关联记忆，`digest` 是操作摘要，`txHash` 可为空。`source` 可缺省。 |
-| 身份信息 | `identity.address` 为 EVM 地址，`meAddress` 为 ME 地址。`via` 可为 `main`、`sub` 或缺省。地址关联本身不能证明钱包控制权。 |
+### 回执和交易
 
-切换到 v1 只改变 `version` 和 `notes`。模拟服务仍返回完整的快照列表和操作列表。时间字段为 UTC ISO 8601 字符串。版本与数量按整数处理，地址与哈希按字符串处理。
-
-### 状态字典
-
-| 字段 | 显示含义 |
-| --- | --- |
-| `Snapshot.status` / `Verification.status` | `current` 当前匹配，`historical` 历史匹配，`mismatch` 内容不一致，`unavailable` 暂时无法核验 |
-| `Action.status` | `local` 本地记录，`verified` 已核验，`mismatch` 摘要不符，`unavailable` 暂时无法核验 |
-| `Identity.status` | `linked` 已关联，`unlinked` 未关联，`unavailable` 暂时查不到 |
-| `Confirmation.status` | `pending` 等待确认，`confirmed` 已确认。此结构仅用于后续交易接口。 |
-
-## 以下 18 个接口仅有约定
-
-**当前请求会返回 HTTP 404。** 功能入口可先隐藏或禁用。不要将 404 显示为链上核验失败。POST 规划使用 `application/json`。表中 `S` 表示把 `owner` 和 `agentId` 两个字段直接放在请求顶层，GET 则放在查询参数。`?` 表示可选。
-
-| 请求 | 参数 | 约定响应 |
+| 接口 | 输入 | 结果 |
 | --- | --- | --- |
-| `POST /auth/challenge` | S | `nonce, message, expiresAt` |
-| `POST /auth/verify` | S + `nonce, signature` | `Login`，含 `token, expiresAt, identity` |
-| `POST /agent/run` | S + `q` | `recall, action` |
-| `POST /notes` | S + `note`，含 `title, body, id?, tags?, links?` | `Memory` |
-| `POST /snapshots` | S | `Prepared` |
-| `POST /verify` | S + `version, notes?` | `Verification`，含 `root, computedRoot, status, version, head` |
-| `POST /rollback` | S + `version` | `Memory`，拟恢复本机副本，保留链上历史 |
-| `POST /actions` | S + `tool, summary, input, output` | `Action` |
-| `POST /actions/anchor` | S + `id` | `Prepared` |
-| `POST /actions/verify` | S + `id` | `Action` |
-| `GET /actions/receipt` | S + `id` | `ToolReceipt` |
-| `POST /receipts/verify` | S + `receipt` | `Action` |
-| `POST /backup` | S + `password` | `Backup` 加密封装 |
-| `POST /import` | S + `password, backup` | `Memory` |
-| `GET /operation` | S + `operationId` | `Prepared` 或 `Confirmation` |
-| `GET /notes/export` | S | `index, pages[]`，每页含 `id, markdown` |
-| `POST /dev/send` | S + `operationId` | `txHash`，仅供未来本地链使用，模拟服务不签名 |
-| `POST /confirm` | S + `operationId, txHash` | `Confirmation` |
+| `POST /actions` | S + `tool, summary, input, output` | 外部上报 `Action`，标记 `source=reported` |
+| `POST /actions/anchor` | S + `id` | `Prepared`，只可绑定实际使用的已确认当前根 |
+| `POST /actions/verify` | S + `id` | `Action`，从本机获取记录并核验 |
+| `GET /actions/receipt` | S + `id` | `ToolReceipt`，含 `inputHash, outputHash, salt, digest, txHash` |
+| `POST /receipts/verify` | S + `receipt, input?, output?` | `Action`，可在无原始数据库的设备上核验，提供原文时另核对输入或输出 |
+| `GET /operation` | S + `operationId` | 发送前返回 `Prepared`，登记交易后返回 `Confirmation` |
+| `POST /dev/send` | S + `operationId` | `{txHash}`，只限本地临时钱包 |
+| `POST /confirm` | S + `operationId, txHash` | `{status,operationId,txHash}`，`pending` 时稍后用同一哈希重试，`confirmed` 后刷新 |
 
-`Prepared` 是待签交易草稿，字段包括 `kind, chainId, registry, operationId, version, root, digest?, tx`。实际签名、ME Pass 会话、ME ID 绑定以及交易确认仍需要正式后端。接口不接收私钥或助记词。
+`source=agent` 表示后端实际执行。检索回执的输入为 `{q}`，输出为返回的 `recall` 对象。外部上报只证明钱包为对应摘要签名，无法证明外部工具实际执行。输入和输出只保存带盐哈希，`tool`、`summary` 会保存在本机并随回执导出。已验证操作只证明当时对应的版本，之后更新记忆不影响原回执。
 
-正式错误结构预留 `{code, message}`。现有模拟服务的未知路由使用 Fastify 默认 `{message, error, statusCode}`。联调时先判断 HTTP 状态码。
+`Prepared` 包含 `kind, chainId, registry, operationId, version, root, digest?, tx`。ME 模式核对当前链、合约和地址后，交由钱包发送原样的 `tx:{from,to,data,value:"0x0"}`，再调用 `/confirm`。合约 `append` 锚定根，`approve` 记录与当前根关联的操作摘要。后端校验交易发送方、调用数据、目标合约、回执与事件。断线恢复时先查 `/operation`。钱包已广播但未上报时，仍需从钱包取得原交易哈希，不要重复发送。
+
+### ME 身份与迁移
+
+`npm start` 读取 `apps/api/.env`。首次使用可在 Git Bash 运行 `MEMO_ENV=.env.example npm start`，使用仓库公开的 ME 测试网配置。可通过 `MODEL_BASE_URL`、`MODEL_NAME`、`MODEL_API_KEY` 设置兼容网关，默认文本检索。持久化文件位于 `apps/api/.local/personal-<chainId>-<registry>.sqlite`。本地库包含笔记原文，迁移包单独加密。换设备需要导入备份，链上摘要无法还原正文。
+
+| 接口 | 输入 | 结果 |
+| --- | --- | --- |
+| `GET /identity` | `owner` 可用 `me1…` 或 `0x…` | `{address,meAddress,status,via?}`，公开查询 |
+| `POST /auth/challenge` | S | `{nonce,message,expiresAt}`，五分钟一次性挑战 |
+| `POST /auth/verify` | S + `nonce,signature` | `{owner,agentId,token,expiresAt,identity}` |
+| `POST /backup` | S + `password` | `Backup`，scrypt + AES-256-GCM，导出已签名快照和已签名回执 |
+| `POST /import` | S + `password,backup` | `Memory`，验证所有权、网络、版本连续性、最新根和回执后写入 |
+
+ME 模式仅 `/health`、`/identity` 和两个登录接口公开。让钱包对 `message` 的原始 UTF-8 字节做 EIP-191 `personal_sign`，提交 65 字节的十六进制签名。其余接口携带 `Authorization: Bearer <token>`，有效期 8 小时，限该地址和 Agent，服务重启后重新登录。不要提交私钥或助记词。
+
+`linked` 表示从 ME Hub 查到主账户 `main` 或子账户 `sub` 关联，`unlinked` 表示未关联，`unavailable` 表示服务不可查。首次以已关联地址登录后，本地保存绑定摘要，后续快照将其纳入根。已有绑定的工作区需要匹配的 ME ID。未绑定的钱包可使用地址登录，只显示钱包已验证。关联查询不会发起 ME ID 注册或子账户绑定交易。
+
+### 状态和异常
+
+| 返回 | 客户端处理 |
+| --- | --- |
+| `current / historical` | 当前或历史内容匹配。仅 `mode=me` 时展示 ME 网络名称 |
+| `local / verified` | 本机回执或已核验签名回执。核验与执行来源分别展示 |
+| `mismatch / unavailable` | 内容不符时告警。网络暂时不可用时提示重试 |
+| `400 INVALID_INPUT`、`401 AUTH_REQUIRED` | 检查字段，或重新取得钱包登录挑战 |
+| `404 UNKNOWN_VERSION / UNKNOWN_ACTION / UNKNOWN_OPERATION` | 当前设备没有该记录，检查工作区及导入状态 |
+| `409 SNAPSHOT_REQUIRED / STALE_VERSION` | 先确认本次操作对应的快照。根已过期时拉取最新备份并重新执行操作 |
+| `409 PROOF_MISMATCH / TX_MISMATCH / BINDING_MISMATCH` | 保留现有数据，核对证明、钱包或交易，不显示成功 |
+| `409 UNSAVED_CHANGES / WORKSPACE_CHANGED` | 本地有草稿或编辑冲突，先刷新和保留本地修改 |
+| `422 DECRYPT_FAILED` | 核对备份文件与密码 |
+| `503 CHAIN_UNAVAILABLE / IDENTITY_UNAVAILABLE` | 等待对应网络恢复后重试 |
+
+真实服务错误统一返回 `{code,message}`。`npm run me:proof` 只读复核已部署合约与连通性存证。`MEMO_ENV=.env.example npm run me:simulate` 在一次 `eth_call` 内模拟两次追加和新旧版本操作，不会产生个人链上交易。

@@ -1,0 +1,131 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import { setTimeout as wait } from 'node:timers/promises'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import type { FastifyInstance } from 'fastify'
+import type { Hex, Prepared, Routes } from '../../../packages/schema/index.ts'
+import { startLocalChain } from '../scripts/local-chain.ts'
+import { PersonalAgent } from '../src/agent.ts'
+import { toMe } from '../src/identity.ts'
+import { createServer } from '../src/server.ts'
+import { Store } from '../src/store.ts'
+
+function request(api:FastifyInstance) {
+  return async <K extends keyof Routes>(route:K,data:Routes[K][0],status=200,token?:string):Promise<Routes[K][1]>=>{
+    const [method,path]=route.split(' ')
+    const query=new URLSearchParams(data as Record<string,string>)
+    const res=await api.inject({
+      method:method as 'GET'|'POST',url:method==='GET'?path+'?'+query:path,
+      ...(method==='POST'?{payload:data}:{}),headers:token ? {authorization:'Bearer '+token} : {}
+    })
+    assert.equal(res.statusCode,status,route+' '+res.payload.slice(0,200))
+    return res.json()
+  }
+}
+
+test('personal memory: edit in flight, detect tampering, audit, recover on a clean device and roll forward',async t=>{
+  const local=await startLocalChain()
+  const db=new Store(':memory:')
+  const second=new Store(':memory:')
+  const api=createServer(new PersonalAgent(db,local.chain),{local,idleMs:30})
+  const reader=createServer(new PersonalAgent(second,local.chain),{local})
+  t.after(async()=>{await api.close();await reader.close();db.close();second.close();local.close()})
+  const call=request(api),other=request(reader)
+  const h=await call('GET /health',undefined)
+  assert.equal(h.mode,'local')
+  const s={owner:h.demoOwner!,agentId:h.agentId}
+  const sign=async(prepared:Prepared)=>{
+    const op={...s,operationId:prepared.operationId}
+    const tx=await call('POST /dev/send',op)
+    assert.deepEqual(await call('POST /dev/send',op),tx)
+    assert.equal((await call('POST /confirm',{...op,...tx})).status,'confirmed')
+    assert.deepEqual(await call('GET /operation',op),await call('POST /confirm',{...op,...tx}))
+    return tx.txHash
+  }
+  const first=await call('POST /notes',{...s,note:{title:'出行',body:'高铁出发',tags:['交通']}})
+  assert.equal(first.dirty,true)
+  await wait(60)
+  const candidate=(await call('GET /memory',s)).candidate
+  const run=await call('POST /agent/run',{...s,q:'交通'})
+  assert.equal(run.recall.hits[0].version,null)
+  assert.equal(run.action.source,'agent')
+  assert.equal(run.action.root,candidate?.root)
+  await call('POST /actions/anchor',{...s,id:run.action.id},409)
+  const v1=await call('POST /snapshots',s)
+  assert.equal(v1.root,run.action.root)
+  assert.deepEqual(await call('POST /snapshots',s),v1)
+  await call('POST /notes',{...s,note:{title:'隐私',body:'不要公开住址',links:[first.notes[0].id]}})
+  const tx1=await sign(v1)
+  const edited=await call('GET /memory',s)
+  assert.equal(edited.dirty,true)
+  assert.equal(edited.notes.length,2)
+  assert.equal(edited.snapshots[0].noteCount,1)
+  await sign(await call('POST /actions/anchor',{...s,id:run.action.id}))
+  const receipt=await call('GET /actions/receipt',{...s,id:run.action.id})
+  assert.equal((await other('POST /receipts/verify',{...s,receipt,input:{q:'交通'},output:run.recall})).status,'verified')
+  assert.equal((await other('POST /receipts/verify',{...s,receipt,input:{q:'other'}})).status,'mismatch')
+  assert.equal((await other('POST /receipts/verify',{...s,receipt:{...receipt,source:'reported'}})).status,'mismatch')
+  const v2=await call('POST /snapshots',s)
+  await call('POST /confirm',{...s,operationId:v2.operationId,txHash:tx1},409)
+  await sign(v2)
+  const historical=await call('GET /memory',{...s,version:1})
+  assert.equal(historical.snapshots[1].status,'historical')
+  const copy=structuredClone(edited.notes)
+  copy[1].links=[]
+  assert.equal((await call('POST /verify',{...s,version:2,notes:copy})).status,'mismatch')
+  copy[0].body+=' '
+  assert.equal((await call('POST /verify',{...s,version:1,notes:[copy[0]]})).status,'mismatch')
+  assert.equal((await call('POST /verify',{...s,version:2})).status,'current')
+  const action=await call('POST /actions',{...s,tool:'privacy.redact',summary:'隐藏住址',input:'private-text',output:null})
+  assert.equal(action.source,'reported')
+  assert.ok(!JSON.stringify(db.read(s)).includes('private-text'))
+  await sign(await call('POST /actions/anchor',{...s,id:action.id}))
+  assert.equal((await call('POST /actions/verify',{...s,id:action.id})).status,'verified')
+  const password='test-only-transfer'
+  const backup=await call('POST /backup',{...s,password})
+  assert.ok(!JSON.stringify(backup).includes('住址'))
+  await other('POST /import',{...s,backup,password:'wrong'},422)
+  const imported=await other('POST /import',{...s,backup,password})
+  assert.equal(imported.actions[0].status,'verified')
+  assert.deepEqual(imported.notes,edited.notes)
+  assert.ok((await other('GET /notes/export',s)).pages[1].markdown.includes(first.notes[0].id))
+  const restored=await call('POST /rollback',{...s,version:1})
+  assert.equal(restored.head,2)
+  assert.deepEqual(restored.notes,historical.notes)
+  await sign(await call('POST /snapshots',s))
+  assert.equal((await call('GET /memory',s)).snapshots[0].restoredFrom,1)
+  await other('POST /import',{...s,password,backup},409)
+  await other('POST /agent/run',{...s,q:'交通'},409)
+  assert.equal((await call('GET /recall',{...s,q:'隐私',version:2})).hits.length,1)
+  db.update(s,state=>{state.versions[2].notes[0].body='corrupted'})
+  assert.equal((await call('GET /memory',s)).snapshots[0].status,'mismatch')
+  await call('POST /agent/run',{...s,q:'交通'},409)
+})
+
+test('wallet login binds address, agent and ME association without exposing a DID or a signer',async t=>{
+  const local=await startLocalChain()
+  const db=new Store(':memory:')
+  const wallet=privateKeyToAccount(generatePrivateKey())
+  const s={owner:wallet.address,agentId:'personal'}
+  let did='synthetic-id'
+  const api=createServer(new PersonalAgent(db,local.chain),{
+    lookup:async address=>({identity:{address,meAddress:toMe(address),status:'linked',via:'sub'},did})
+  })
+  t.after(async()=>{await api.close();db.close();local.close()})
+  const call=request(api)
+  await call('GET /memory',s,401)
+  await call('POST /dev/send',{...s,operationId:('0x'+'1'.repeat(64)) as Hex},404)
+  const challenge=await call('POST /auth/challenge',s)
+  const proof={...s,nonce:challenge.nonce,signature:await wallet.signMessage({message:challenge.message})}
+  const login=await call('POST /auth/verify',proof)
+  assert.equal(login.identity.via,'sub')
+  assert.ok(!JSON.stringify(login).includes(did))
+  await call('POST /auth/verify',proof,401)
+  await call('GET /memory',{...s,agentId:'other'},401,login.token)
+  await call('POST /notes',{...s,note:{title:'test',body:'sample'}},200,login.token)
+  await call('POST /snapshots',s,200,login.token)
+  assert.equal(db.read(s).binding,db.read(s).candidate?.binding)
+  did='changed'
+  const next=await call('POST /auth/challenge',s)
+  await call('POST /auth/verify',{...s,nonce:next.nonce,signature:await wallet.signMessage({message:next.message})},409)
+})

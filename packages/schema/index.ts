@@ -19,6 +19,7 @@ export type Action = {
 export type Memory = Scope & {
   head:number|null; version:number; dirty:boolean; restoredFrom:number|null
   notes:Note[]; snapshots:Snapshot[]; actions:Action[]
+  candidate?:{version:number;root:Hex;createdAt:string}
 }
 export type Recall = { mode:'text'|'model'; hits:{note:Note; version:number|null; reason:string}[] }
 export type ToolReceipt = Scope & Omit<Action,'status'|'source'> & {
@@ -52,7 +53,7 @@ export type Routes = {
   'POST /actions/anchor': [Scope & {id:Hex}, Prepared]
   'POST /actions/verify': [Scope & {id:Hex}, Action]
   'GET /actions/receipt': [Scope & {id:Hex}, ToolReceipt]
-  'POST /receipts/verify': [Scope & {receipt:ToolReceipt}, Action]
+  'POST /receipts/verify': [Scope & {receipt:ToolReceipt;input?:unknown;output?:unknown}, Action]
   'POST /backup': [Scope & {password:string}, Backup]
   'POST /import': [Scope & {password:string; backup:Backup}, Memory]
   'GET /operation': [Op, Prepared|Confirmation]

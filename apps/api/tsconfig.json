@@ -17,7 +17,6 @@
     "src",
     "scripts",
     "test",
-    "../../packages/schema",
-    "../../packages/agent-client"
+    "../../packages/schema"
   ]
 }
