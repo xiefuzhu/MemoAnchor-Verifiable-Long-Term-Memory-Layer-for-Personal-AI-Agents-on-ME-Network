@@ -6,6 +6,12 @@ Compile from `apps/api` using `npm ci` and `npm run contract:build`. The artifac
 - `approve` accepts the current version, its root, a fresh operation ID and a salted digest of the exact public copy. An approval event is evidence of the wallet's action at that block. It does not establish delivery or the truth of a meeting statement.
 - `head`, `rootAt` and `used` are read-only. The registry holds no plaintext, receives no tokens and has no privileged writer.
 
+## Read-only network rehearsal
+
+Run `npm run me:simulate` with `ME_RPC_URL` and `ME_CHAIN_ID`. The command compiles a constructor that creates the same registry inside one `eth_call`. It appends three synthetic roots, checks the old root, records the rejection of a v2 approval after v3 and approves v3. It compares the simulated runtime with the pinned artifact.
+
+[Captured result for ME testnet block 5802384](evidence/me-testnet-call.json) records the exact block hash, bytecode hashes, decoded result and returned bytes. On an endpoint retaining that state, `npm run me:simulate -- 5802384` repeats the call. Otherwise run at the latest block. This evidence is a simulation only. It has no transaction hash, persistent address or signing wallet.
+
 ## Target an ME network
 
 Copy `.env.example` to `.env` in `apps/api`. Confirm the accepted network with the organizer. The [official SDK configuration](https://github.com/openmetaearth/meta-earth-js-sdk/blob/master/src/config/define.ts) lists a test endpoint at `http://118.175.0.249:8545` (EVM chain 400) and a Hub REST endpoint at `http://118.175.0.249:1317`. These are HTTP endpoints for public test data. Prefer an authenticated HTTPS transport for real workloads. The [faucet](https://www.mec.me/en-US/faucet) provides test resources.

@@ -14,6 +14,7 @@
     "demo": "node scripts/demo.ts",
     "test": "node --test test/*.test.ts",
     "me:check": "node scripts/network.ts",
+    "me:simulate": "node scripts/simulate.ts",
     "me:deploy": "node scripts/deploy.ts",
     "me:verify": "node scripts/verify.ts"
   },
