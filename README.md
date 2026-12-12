@@ -26,6 +26,7 @@ The ME checks need network access. If a node has pruned historical state, `npm r
 | Start two fresh local services, publish and retry | `npm run demo` uses explicitly labelled sample extraction and an ephemeral EVM |
 | Open the signed meeting in a read-only service | `npm run me:reader` serves [five verification inputs](fixtures/review/me/README.md) on loopback port 8788 |
 | Keep a populated API running for the browser | `npm run showcase` in `apps/api`, then read [the integration guide](fixtures/README.md) |
+| Compare an AI proposal with an independent review | [Configure two chat routes](apps/api/README.md#independent-meeting-review) and use the extraction and review jobs with a custom meeting. |
 | Use a real language model | Configure a compatible endpoint for `npm run demo -- --model`, or run [offline inference](apps/api/README.md) |
 | Record a new meeting under a different wallet or agent ID | [Organizer instructions](apps/api/README.md#record-a-signed-meeting-on-me) |
 | Check the meeting policy on ME | Use [the shared registry](contracts/README.md#shared-me-testnet-registry) and run `npm run me:simulate -- --deployed` |

@@ -2,6 +2,10 @@
 
 Use `flow.json` for offline screen design. Its addresses, hashes and transaction data are illustrative. **Never send these values to a wallet.** The shared request and response types live in [packages/schema](../packages/schema/index.ts). Only import types, no API dependencies. Use independent browser and server lockfiles.
 
+## Two-model UI
+
+For a chat publisher with `reviewModel`, follow the [independent review sequence](../apps/api/README.md#independent-meeting-review). Keep the proposal ID and the reviewed ID separate. Label the first result as provisional. Display review issues and source lines to the author only. Review again from the original ID after changing versions, audience or edits. The built-in fixture demo below stays available without inference.
+
 ## Suggested UI sequence
 
 1. Import `meetings.json` and `flow.json` in the browser. Show `extractions[0]` and jump from each `lineId` to the original utterance. Show the first two preferences for explicit acceptance.
@@ -46,7 +50,7 @@ For a slow model, use the [job endpoints](../apps/api/README.md#long-meetings). 
 - A decision or task can have `sourceLineIds` in meeting order. Fall back to `[lineId]`. Render the linked turns together for internal review. Two tasks can share the same primary line.
 - Keep all `publicName` rows. `id` denotes a type, not a unique product. Show `from`, `to`, `audiences` and the supporting line. `adopt: ["publicName"]` selects all mappings from the extraction. To target one alias, add `nameFrom` to the change, including when removing or restoring. Omitting `nameFrom` on removal removes every public name. The version's `rules` contain the mappings. `preview.applied` lists types only.
 - A candidate's audience applies unless the organizer explicitly supplies `change.audiences`. Unscoped rules apply to every audience. Do not silently override a partner-only rule with an all-audience default.
-- Display `extraction.candidateIssues` as a prompt to check the source. Unsupported pairs, spacing-only corrections and unrelated names are excluded from `candidates`. Use the latter for adoption, keeping the other findings available.
+- Display `extraction.candidateIssues` as a prompt to check the source. Missing source lines, unsupported pairs and spacing-only changes are excluded from `candidates`. The reviewer checks semantic relevance. Use the latter for adoption, keeping the other findings available.
 - Mark explicitly private utterances with `private: true` on the meeting line. This limits the outgoing copy, not the input sent to the model. Author-only `restrictions` may contain sensitive source fragments. Automatic filtering handles explicit restrictions and identified terms, and still needs human review.
 - Show `preview.internal` only to the editor. Display `preview.draft.body` and `preview.draft.citations` together exactly as returned. Never expand an outgoing quote back to the original meeting line. Source IDs can point to a public fragment of a longer internal statement. Always preview again after changes.
 - Optional `preview.disclosure` contains `filteredLineIds`, `missingCitationIds`, `bodyEdited` and `bodyFiltered`. Missing citations can result from an edit or a fully suppressed line. These hints stay with the editor. A pending draft created before filtering may need to be rebuilt (`PREVIEW_OUTDATED`).

@@ -66,7 +66,7 @@ export function extractionJobs(agent: Agent, model?: Model) {
     const ctx = review ? req : req.context
     const memory = ctx && await agent.memoryFor(ctx)
     const route = review ? model?.reviewer : model
-    const id = hashOf('meeting-job-v3', [review ? 'review' : 'extract', route?.baseURL ?? '', route?.name ?? '',
+    const id = hashOf('meeting-job-v4', [review ? 'review' : 'extract', route?.baseURL ?? '', route?.name ?? '',
       !!route?.llama, !!route?.fast, memory?.root ?? '', req])
     if (retry && id !== retry) throw new Problem(409, 'JOB_CHANGED', 'The model or memory changed. Submit a new job.')
     if (lookup.get(id) && (!retry || read(id).job.status !== 'failed')) return read(id).job

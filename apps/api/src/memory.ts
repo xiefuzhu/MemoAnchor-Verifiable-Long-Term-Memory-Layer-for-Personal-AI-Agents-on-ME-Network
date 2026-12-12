@@ -1,6 +1,6 @@
 import { zeroHash, type Hex } from 'viem'
 import type {
-  Candidate, Disclosure, RuleId, Draft, DraftEdit, Extraction, Preview, PreviewRequest, Publication, Revision, Rule, Scope, Version, VersionRequest
+  Candidate, Disclosure, RuleId, Draft, DraftEdit, ReviewDecision, Extraction, Preview, PreviewRequest, Publication, Revision, Rule, Scope, Version, VersionRequest
 } from '../../../packages/schema/index.ts'
 import { canonical, hashOf, merkle, nonce } from './hashing.ts'
 import { aliasKey, disclosureFor, renameFor } from './disclosure.ts'
@@ -13,7 +13,7 @@ export type Snapshot = Scope & {
 }
 export type PendingVersion = Snapshot & { root: Hex }
 export type Anchored = PendingVersion & { txHash: Hex }
-export type PendingApproval = { publication: Publication; salt: Hex; digest: Hex; disclosure?: Disclosure; needsDecision?: true }
+export type PendingApproval = { publication: Publication; salt: Hex; digest: Hex; disclosure?: Disclosure; applied?: RuleId[]; needsDecision?: true; reviewDecision?: ReviewDecision }
 export type Pending = { action:'version'; data: PendingVersion } | { action:'approval'; data: PendingApproval }
 
 export function publicVersion(v: Anchored): Version {
@@ -129,13 +129,20 @@ export function savedPreview(pending: PendingApproval, version: Anchored, extrac
   if (approvalDigest(publication, salt) !== digest || publication.root !== version.root) {
     conflict('PREVIEW_MISMATCH', 'Rebuild this draft from the saved memory.')
   }
-  const applied = [...new Set(selectRules(version, publication.audience).map(r => r.id))]
+  const applied = pending.applied ?? [...new Set(selectRules(version, publication.audience).map(r => r.id))]
   return { ...publication, applied, ...editorialNotes(pending.disclosure),
+    ...(pending.reviewDecision ? { reviewDecision: pending.reviewDecision } : {}),
     ...(extraction.review ? { review: extraction.review } : {}), ...(pending.needsDecision ? { needsDecision: true as const } : {}),
     internal: render(extraction, applied.includes('groupByOwner')), digest }
 }
 
 export function projectDraft(extraction: Extraction, rules: Rule[], edit?: DraftEdit) {
+  if (edit?.exceptNameFrom) {
+    const excluded = aliasKey(edit.exceptNameFrom)
+    const keep = rules.filter(r => r.id !== 'publicName' || aliasKey(r.from) !== excluded)
+    if (keep.length === rules.length) conflict('UNKNOWN_ALIAS', 'Select one active mapping for this copy.')
+    rules = keep
+  }
   const applied = [...new Set(rules.map(r => r.id))]
   const grouped = applied.includes('groupByOwner')
   const internal = render(extraction, grouped)
@@ -164,20 +171,25 @@ export function projectDraft(extraction: Extraction, rules: Rule[], edit?: Draft
 }
 
 export function buildPreview(req: PreviewRequest, version: Anchored, extraction: Extraction) {
-  const { edit, acceptReview, ...context } = req
+  const { edit, reviewDecision, ...context } = req
   const { review } = extraction
   if (review && (review.owner !== req.owner || review.agentId !== req.agentId ||
       review.version !== req.version || review.root !== version.root || review.audience !== req.audience ||
       review.editHash !== (edit ? hashOf('review-edit', edit) : undefined))) {
     conflict('REVIEW_OUTDATED', 'Review the original proposal with the current memory, audience and edits.')
   }
-  const { internal, applied, disclosure, draft } = projectDraft(extraction, selectRules(version, req.audience), edit)
-  const decision = review?.status === 'needs_review' && !acceptReview ? { needsDecision: true as const } : {}
+  if (edit?.exceptNameFrom && !review) conflict('REVIEW_REQUIRED', 'Review the one-time exception before previewing.')
+  if (reviewDecision === 'keep_private' && !review?.relaxed?.length) conflict('INPUT', 'There is no proposed disclosure change.')
+  const source = reviewDecision === 'keep_private' && review?.relaxed?.length
+    ? { ...extraction, restrictions: [...extraction.restrictions ?? [], ...review.relaxed] } : extraction
+  const { internal, applied, disclosure, draft } = projectDraft(source, selectRules(version, req.audience), edit)
+  const decision = reviewDecision ? { reviewDecision }
+    : review?.status === 'needs_review' ? { needsDecision: true as const } : {}
   const publication: Publication = {
     ...context, root: version.root, operationId: nonce(), draft
   }
   const salt = nonce()
   const digest = approvalDigest(publication, salt)
   const preview: Preview = { ...publication, internal, applied, ...editorialNotes(disclosure), digest, ...(review ? { review } : {}), ...decision }
-  return { preview, pending: { publication, salt, digest, disclosure, ...decision } }
+  return { preview, pending: { publication, salt, digest, disclosure, applied, ...decision } }
 }

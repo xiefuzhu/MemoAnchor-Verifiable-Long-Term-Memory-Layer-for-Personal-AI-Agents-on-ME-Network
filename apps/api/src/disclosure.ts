@@ -34,7 +34,8 @@ export function disclosureFor(e: Extraction) {
   const literal = snippets.length ? new RegExp(snippets.map(escape).join('|'), 'giu') : null
   function clean(s: string) {
     const stripped = literal ? s.replace(literal, '') : s
-    return secrets ? stripped.replace(secrets, '[redacted]') : stripped
+    const safe = stripped === s ? s : stripped.replace(/([。；;！？!?])(?:\s*[。；;])+/gu, '$1').replace(/^[。；;]\s*/u, '')
+    return secrets ? safe.replace(secrets, '[redacted]') : safe
   }
   const filteredLineIds: string[] = []
   const quotes = new Map<string, string>()

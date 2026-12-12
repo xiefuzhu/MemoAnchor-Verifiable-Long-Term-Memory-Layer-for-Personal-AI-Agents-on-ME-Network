@@ -25,11 +25,34 @@ The publisher accepts `POST /extract/jobs` with the same `{ meeting, engine }` a
 
 In the persistent publisher, a restart leaves a running job as `EXTRACTION_INTERRUPTED` for explicit retry. Failed jobs retain the meeting locally. After success only the extraction retains the input. The disposable demo loses its database at exit. The configured model receives the entire meeting, including any private lines. Only send transcripts authorized for that service.
 
-If a chat response contains malformed JSON, the publisher requests JSON mode once within the same time budget. No syntax repair is applied to the text. Multiple owners in an array are joined with ` & ` for compatibility. Unsupported alias suggestions produce `candidateIssues` instead of discarding the valid tasks and decisions.
+If the first extraction response contains malformed JSON, the publisher requests JSON mode once within the same time budget. No syntax repair is applied to the text. Multiple owners in an array are joined with ` & ` for compatibility. Unsupported alias suggestions produce `candidateIssues` instead of discarding the valid tasks and decisions.
 
 For an action with several sources, show all `sourceLineIds` in transcript order. A short acceptance may be the primary line even when a separate speaker introduced the task and a later line supplied its due date.
 
-Review the final `draft` including quotes. Explicit restrictions on revenue or collections also mask matching monetary amounts found in earlier sales or turnover statements, including repeats in edits. This is a textual filter. It cannot recognize every paraphrase, numeric conversion or business-specific secret. Keep `internal` and the extraction in the author's view.
+## Independent meeting review
+
+The optional reviewer runs in its own chat on the configured gateway. Both model routes receive the transcript, **including private lines**. If an active scope is supplied they also get the applicable preference values. The reviewer also sees the proposal and, for a saved version, the actual draft including any author edit. It has no tools or signing authority. Use only material authorized for both services.
+
+```bash
+# Example for a Magpie gateway on the publisher machine, from apps/api
+MODEL_BASE_URL=http://127.0.0.1:3425/v1 MODEL_NAME=zhipu/glm-5.3-flash \
+REVIEW_MODEL_NAME=zhipu/glm-5.4 MODEL_THINKING=disabled npm run showcase
+```
+
+`MODEL_THINKING=disabled` requests an optional provider-specific setting. Leave it blank on gateways that do not support it. The preset showcase still uses fixtures. Submit a custom meeting with `engine: "model"` to run inference. A publisher advertises the configured reviewer as `GET /health` → `reviewModel`. Omitting `REVIEW_MODEL_NAME` keeps single-model operation. The fixture, local llama and read-only paths need no reviewer.
+
+1. Read `GET /history` for your owner and agent. Use the active head, including 0 for a new scope. The publisher checks the current root against the registry and its local snapshot before supplying any saved preferences.
+2. Submit `POST /extract/jobs` with `{ meeting, engine: "model", context: { owner, agentId, version, audience } }`. Context is optional for a standalone initial extraction. Fetch the successful extraction for the author's first view. Retain its original ID.
+3. Submit `POST /review/jobs` with `{ owner, agentId, version, audience, extractionId, edit? }` using that original ID. Poll `GET /review/jobs?jobId=…`. Use `POST /review/jobs/retry` with `{jobId}` after failure. These routes have the same states as extraction jobs. A repeat on the same publisher and input returns the saved result. A review never calls the first model again.
+4. Fetch the **second** extraction. It holds the revised data plus `review.proposalId`, the model, scope, root, issues and status. Compare it to the first. `pass` means no issue reported, `revised` shows proposed changes and `needs_review` calls for a human decision. Use `review.issues[].lineIds` for the original evidence. Unknown source IDs or non-verbatim spans cause `INVALID_REVIEW`. Never present a failed job as a pass.
+5. Use the reviewed ID when adopting rules. Pending candidates do not apply to a draft. Version 0 supports reviewing candidates only. Once the user signs a change, request a fresh review against the new version using the **original** ID. A different audience, body or citation selection also needs a fresh review. Supply the same `edit` object to review and preview.
+6. `POST /preview` returns the actual recipient draft. When `needsDecision` is true the owner can revise and review again, or explicitly accept the proposed result by requesting a fresh preview with `reviewDecision: "accept"`. For a disputed masking change, `review.relaxed` lists earlier proposed restrictions. The owner can instead send `reviewDecision: "keep_private"` to retain them. Author-marked private lines are excluded in both cases. For memory adoption the owner's explicit confirmation is `change.acceptReview: true`. Never set this automatically. The owner's existing wallet confirmation remains necessary.
+
+For a one-copy exception supply `edit.exceptNameFrom` with a single active internal alias and use the same edit in review and preview. The owner must explicitly confirm this choice before any approval. It never edits the version's rules. When the reviewed proposal changes, `review.proposalDraft` can show the earlier draft for comparison. Treat it as private.
+
+`REVIEW_REQUIRED` means the initial ID was supplied where a reviewed ID is required. `REVIEW_OUTDATED` means the reviewed context changed. `REVIEW_DECISION` means an unresolved question still awaits the author. `STALE_VERSION` requires a refreshed head. `JOB_CHANGED` means the configuration or root has changed since a failed attempt. Submit a new request with the current context.
+
+The model proposes source spans and exceptions. The publisher verifies literal support, excludes marked private lines and identified terms, and constructs the outgoing quotes from source fragments. This cannot detect every paraphrase, ambiguous instruction or omitted secret. Read the complete draft before signing. `review`, `internal`, `disclosure` and raw transcripts remain on the author side. The receipt binds the reviewed extraction ID and final draft without revealing the review text. An encrypted memory backup includes the evidence for each adopted version. It does not copy every draft stored on the authoring device. No additional transaction is required for the review itself.
 
 ## Use the deployed ME testnet registry
 

@@ -66,11 +66,11 @@ const reviewInput = context.extend({
   extractionId: hash,
   edit: z.strictObject({
     body: z.string().max(64000).refine(s => s.trim().length > 0, 'Enter a nonempty draft.').optional(),
-    citationIds: z.array(id).max(500).optional()
+    citationIds: z.array(id).max(500).optional(), exceptNameFrom: id.optional()
   }).optional()
 })
 export const reviewRequest = reviewInput.refine(q => q.version > 0 || !q.edit, 'A publication edit needs a saved version.')
-export const previewRequest = reviewInput.extend({ version, acceptReview: z.literal(true).optional() })
+export const previewRequest = reviewInput.extend({ version, reviewDecision: z.enum(['accept', 'keep_private']).optional() })
 export const operation = scope.extend({ operationId: hash })
 export const confirm = operation.extend({ txHash: hash })
 export const backupRequest = scope.extend({ version, password: z.string().min(1).max(1024) })

@@ -75,6 +75,20 @@ test('only source-backed restrictions suppress a repeated amount in quotes and e
   assert.match(safe.citations[0].quote,/仍需核对退款/)
   assert.match(safe.body,/12 万元/)
 })
+test('releasing a proposed mask is an author decision and never overrides a private line', () => {
+  const e=sample()
+  const change={kind:'save' as const,adopt:['publicName' as const],remove:[],extractionId:e.extractionId}
+  const saved={...buildVersion({...scope,parent:0,change},[],e),txHash:zeroHash}
+  const req={...scope,extractionId:e.extractionId,version:1,audience:'partners'}
+  e.review={...scope,model:'reviewer',version:1,audience:'partners',root:saved.root,proposalId:e.extractionId,
+    status:'needs_review',issues:[],relaxed:[{lineId:'u2',text:'青瓦路',terms:['青瓦路']}]}
+  assert(buildPreview(req,saved,e).pending.needsDecision)
+  const retain=buildPreview({...req,reviewDecision:'keep_private'},saved,e)
+  assert.doesNotMatch(JSON.stringify(retain.preview.draft),/青瓦路|中庭/)
+  const allow=buildPreview({...req,reviewDecision:'accept'},saved,e)
+  assert.match(allow.preview.draft.body,/青瓦路/)
+  assert.doesNotMatch(JSON.stringify(allow.pending.publication),/中庭|proposalId|relaxed|reviewDecision/)
+})
 test('aliases are literal and simultaneous, respecting words, addresses and longer products', () => {
   const rename=renameFor([['Oak','Pine'],['Pine','Ash'],['Oak+','Pear']].map(([from,to]) =>
     ({id:'publicName',lineId:'u0',meetingId:'m',source:lines[0],from,to} as Rule)), ['Oak Street'])

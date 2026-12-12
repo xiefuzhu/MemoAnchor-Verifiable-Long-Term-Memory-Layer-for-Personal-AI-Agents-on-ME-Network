@@ -20,11 +20,13 @@ export type Findings = {
 }
 export type ReviewContext = Scope & { version: number; audience: string }
 export type ExtractRequest = { meeting: Meeting; engine: 'model' | 'fixture'; context?: ReviewContext }
-export type DraftEdit = { body?: string; citationIds?: string[] }
+export type DraftEdit = { body?: string; citationIds?: string[]; exceptNameFrom?: string }
+export type ReviewDecision = 'accept' | 'keep_private'
 export type ReviewRequest = ReviewContext & { extractionId: Hex; edit?: DraftEdit }
 export type ReviewIssue = { kind: 'correction' | 'question'; lineIds: string[]; reason: string }
 export type Review = ReviewContext & {
   proposalId: Hex; model: string; root: Hex; editHash?: Hex
+  proposalDraft?: Draft; relaxed?: Restriction[]
   status: 'pass' | 'revised' | 'needs_review'; issues: ReviewIssue[]
 }
 export type CandidateIssue = { lineId: string; id: RuleId; code: 'SOURCE_NOT_FOUND' | 'NAME_NOT_IN_SOURCE' | 'SAME_NAME' }
@@ -50,15 +52,15 @@ export type Prepared = {
 export type VersionDraft = Prepared & { rules: Rule[]; parent: number }
 export type Citation = { lineId: string; quote: string }
 export type Draft = { body: string; citations: Citation[] }
-export type PreviewRequest = ReviewRequest & { acceptReview?: true }
-export type Publication = Omit<PreviewRequest, 'edit' | 'acceptReview'> & {
+export type PreviewRequest = ReviewRequest & { reviewDecision?: ReviewDecision }
+export type Publication = Omit<PreviewRequest, 'edit' | 'reviewDecision'> & {
   root: Hex; operationId: Hex; draft: Draft
 }
 /** Editorial context. Never part of the delivered publication or signed receipt. */
 export type Disclosure = {
   filteredLineIds: string[]; missingCitationIds: string[]; bodyEdited: boolean; bodyFiltered: boolean
 }
-export type Preview = Publication & { internal: Draft; digest: Hex; applied: RuleId[]; disclosure?: Disclosure; review?: Review; needsDecision?: true }
+export type Preview = Publication & { internal: Draft; digest: Hex; applied: RuleId[]; disclosure?: Disclosure; review?: Review; needsDecision?: true; reviewDecision?: ReviewDecision }
 export type ApprovalRequest = Scope & { operationId: Hex }
 export type ApprovalDraft = Prepared & { digest: Hex; salt: Hex }
 export type ConfirmRequest = ApprovalRequest & { txHash: Hex }
