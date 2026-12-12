@@ -8,6 +8,7 @@ import artifact from '../../../contracts/MemoryRegistry.json' with { type: 'json
 import record from '../../../contracts/evidence/me-testnet-deployment.json' with { type: 'json' }
 import { firstCommitment, inspectDeployment, verifyFirstWrite } from './registry-deployment.ts'
 import { meTestnet } from './me-testnet.ts'
+import { checkHub } from './hub.ts'
 
 const { client, chainId } = await meTestnet({
   rpc: env.ME_RPC_URL || 'http://118.175.0.249:8545', chainId: record.chainId
@@ -26,27 +27,13 @@ for (const [key, value] of Object.entries(proof)) assert.equal(value, record[key
 assert.equal(await chain.head(expected), 1)
 console.log('ME EVM', chainId, proof.registry, 'creation, runtime, Anchored event and root matched.')
 
-type Attribute = { key: string; value: string }
-type Event = { type: string; attributes: Attribute[] }
-async function checkHub(id: string, expectedHash: string, height: string, blockHash: string, gasUsed: string) {
-  const url = 'https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/' + id
-  const [res, block] = await Promise.all([
-    fetch(url, { signal: AbortSignal.timeout(15000) }), client.getBlock({ blockNumber: BigInt(height) })
-  ])
-  assert(res.ok, 'ME Hub returned HTTP ' + res.status)
-  const tx = (await res.json()).tx_response
-  assert.equal(block.hash, blockHash)
-  assert.equal(tx.code, 0)
-  assert.equal(tx.txhash, id)
-  assert.equal(tx.gas_used, gasUsed)
-  assert.equal(tx.height, height)
-  assert(tx.events.some((e: Event) => e.type === 'ethereum_tx' &&
-    e.attributes.some(a => a.key === 'ethereumTxHash' && a.value === expectedHash)))
-  return { height, time: tx.timestamp, url }
-}
 const rows = await Promise.all([
-  checkHub(record.deploymentHubTx, deploymentHash, deploymentBlock, record.deploymentBlockHash, record.deployGasUsed),
-  checkHub(record.anchorHubTx, writeHash, proof.blockNumber, record.writeBlockHash, record.writeGasUsed)
+  checkHub(client, deploymentHash, record.deploymentHubTx),
+  checkHub(client, writeHash, record.anchorHubTx)
 ])
-for (const row of rows) console.log('ME Hub', row.height, row.time, row.url)
+assert.deepEqual(rows.map(r => [r.height, r.blockHash, r.gasUsed]), [
+  [deploymentBlock, record.deploymentBlockHash, record.deployGasUsed],
+  [proof.blockNumber, record.writeBlockHash, record.writeGasUsed]
+])
+for (const row of rows) console.log('ME Hub', row.height, row.time, row.feeTestMEC, 'test MEC', row.source)
 console.log('Verified signed connectivity anchor', proof.readBack)

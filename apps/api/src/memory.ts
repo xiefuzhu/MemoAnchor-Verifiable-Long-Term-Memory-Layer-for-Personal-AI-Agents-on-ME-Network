@@ -38,6 +38,9 @@ export function applyRules(change: Revision, history: Anchored[], evidence: Extr
     rules.set(rule.id, rule)
   } else {
     if (!evidence || evidence.extractionId !== change.extractionId) conflict('NO_EXTRACTION', 'Missing meeting evidence.')
+    if (Object.keys(change.audiences ?? {}).some(id => !change.adopt.some(rule => rule === id))) {
+      conflict('INVALID_RULE', 'Choose audiences only for the preferences being adopted.')
+    }
     for (const key of change.remove) rules.delete(key)
     for (const key of change.adopt) {
       const candidate = evidence.candidates.find(c => c.id === key)
@@ -45,7 +48,9 @@ export function applyRules(change: Revision, history: Anchored[], evidence: Extr
       if (!candidate || !source || change.remove.includes(key)) {
         conflict('INVALID_RULE', 'Select an extracted preference with a source and a single change.')
       }
-      rules.set(key, { ...candidate, meetingId: evidence.meeting.meetingId, source })
+      const audiences = change.audiences?.[key]
+      rules.set(key, { ...candidate, meetingId: evidence.meeting.meetingId, source,
+        ...(audiences ? { audiences: [...new Set(audiences.map(a => a.trim().toLowerCase()))].sort() } : {}) })
     }
   }
   return [...rules.values()].sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -91,11 +96,33 @@ function redact(draft: Draft, rules: Rule[]): Draft {
 
 export const approvalDigest = (publication: Publication, salt: Hex) => hashOf('publication', [salt, publication])
 
+function selectRules(version: Anchored, audience: string) {
+  return version.rules.filter(rule => !rule.audiences || rule.audiences.includes(audience.trim().toLowerCase()))
+}
+
+export function savedPreview(pending: PendingApproval, version: Anchored, extraction: Extraction): Preview {
+  const { publication, digest, salt } = pending
+  if (approvalDigest(publication, salt) !== digest || publication.root !== version.root) {
+    conflict('PREVIEW_MISMATCH', 'Rebuild this draft from the saved memory.')
+  }
+  const applied = selectRules(version, publication.audience).map(r => r.id)
+  return { ...publication, applied, internal: render(extraction, applied.includes('groupByOwner')), digest }
+}
+
 export function buildPreview(req: PreviewRequest, version: Anchored, extraction: Extraction) {
-  const applied = version.rules.map(r => r.id)
+  const { edit, ...context } = req
+  const rules = selectRules(version, req.audience)
+  const applied = rules.map(r => r.id)
   const internal = render(extraction, applied.includes('groupByOwner'))
+  // The browser selects evidence by ID. Quotes always come from the saved source.
+  const citations = edit?.citationIds?.map(id => {
+    const citation = internal.citations.find(c => c.lineId === id)
+    if (!citation) conflict('UNKNOWN_CITATION', 'Choose a cited decision or action from this meeting.')
+    return citation
+  }) ?? internal.citations
+  const draft = redact({ body: edit?.body ?? internal.body, citations }, rules)
   const publication: Publication = {
-    ...req, root: version.root, operationId: nonce(), draft: redact(internal, version.rules)
+    ...context, root: version.root, operationId: nonce(), draft
   }
   const salt = nonce()
   const digest = approvalDigest(publication, salt)

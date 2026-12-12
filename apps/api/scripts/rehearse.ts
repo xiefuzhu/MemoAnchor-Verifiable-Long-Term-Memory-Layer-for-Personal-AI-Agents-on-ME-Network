@@ -3,9 +3,9 @@ import { Registry, clientFor } from '../src/chain.ts'
 import { createServer } from '../src/server.ts'
 import { Store } from '../src/store.ts'
 import { env } from '../src/config.ts'
-import { startLocalChain } from './local-chain.ts'
+import { startLocalChain, type LocalChain } from './local-chain.ts'
 
-export async function rehearse<T>(run: (writer: string, reader: string) => Promise<T>, keepOpen = false) {
+export async function rehearse<T>(run: (writer: string, reader: string, local: LocalChain) => Promise<T>, keepOpen = false) {
   const local = await startLocalChain()
   const db = new Store(':memory:')
   const blank = new Store(':memory:')
@@ -18,7 +18,7 @@ export async function rehearse<T>(run: (writer: string, reader: string) => Promi
     const port = Number(env.PORT || 8787)
     const writerUrl = await writer.listen({ host: '127.0.0.1', port: keepOpen ? port : 0 })
     const readerUrl = await reader.listen({ host: '127.0.0.1', port: keepOpen ? port + 1 : 0 })
-    const result = await run(writerUrl, readerUrl)
+    const result = await run(writerUrl, readerUrl, local)
     if (keepOpen) {
       console.log('Publisher', writerUrl, 'Independent reader', readerUrl)
       console.log('Agent: release-partners  Owner:', local.owner)

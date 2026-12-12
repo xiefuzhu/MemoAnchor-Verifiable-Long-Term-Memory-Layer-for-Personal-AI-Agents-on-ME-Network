@@ -24,11 +24,19 @@ export const findings = z.object({
 })
 export const extract = z.object({ meeting, engine: z.enum(['model', 'fixture']) })
 export const change = z.discriminatedUnion('kind', [
-  z.object({ kind: z.enum(['save', 'replay']), extractionId: hash, adopt: z.array(ruleId), remove: z.array(ruleId) }),
+  z.object({ kind: z.enum(['save', 'replay']), extractionId: hash, adopt: z.array(ruleId), remove: z.array(ruleId),
+    audiences: z.partialRecord(ruleId, z.array(id).min(1)).optional() }),
   z.object({ kind: z.literal('restore'), ruleId, sourceVersion: version })
 ])
 export const versionRequest = scope.extend({ parent: z.number().int().nonnegative().safe(), change })
-export const previewRequest = scope.extend({ version, extractionId: hash, audience: id })
+export const extractionRef = z.object({ extractionId: hash })
+export const previewRequest = scope.extend({
+  version, extractionId: hash, audience: id,
+  edit: z.strictObject({
+    body: z.string().max(64000).refine(s => s.trim().length > 0, 'Enter a nonempty draft.').optional(),
+    citationIds: z.array(id).max(500).optional()
+  }).optional()
+})
 export const operation = scope.extend({ operationId: hash })
 export const confirm = operation.extend({ txHash: hash })
 export const backupRequest = scope.extend({ version, password: z.string().min(1).max(1024) })

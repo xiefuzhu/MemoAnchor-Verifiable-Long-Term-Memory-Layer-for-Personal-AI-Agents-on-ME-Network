@@ -49,6 +49,11 @@ export class Store {
   inbox(scope: Scope): Receipt[] {
     return this.db.prepare('SELECT json FROM inbox WHERE scope=? ORDER BY rowid DESC').all(key(scope)).map(parse<Receipt>)
   }
+  receipt(scope: Scope, operationId: Hex): Receipt {
+    const row = this.db.prepare('SELECT json FROM inbox WHERE scope=? AND op=?').get(key(scope), operationId)
+    if (!row) throw new Problem(404, 'NO_RECEIPT', 'There is no delivered copy for this operation.')
+    return parse<Receipt>(row)
+  }
   stage(scope: Scope, op: Hex, action: Pending) {
     this.db.prepare('INSERT INTO pending(scope,op,json) VALUES (?,?,?)').run(key(scope), op, JSON.stringify(action))
   }

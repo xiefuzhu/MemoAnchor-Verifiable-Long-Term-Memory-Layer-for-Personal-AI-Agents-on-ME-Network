@@ -41,7 +41,10 @@ try {
   env.MODEL_NAME = 'memoanchor-local'
   env.MODEL_API_KEY = key
   env.MODEL_FORMAT = 'llama'
-  if (process.argv.includes('--me') || process.argv.includes('--serve')) {
+  if (process.argv.includes('--record')) {
+    await import('./record.ts')
+    close()
+  } else if (process.argv.includes('--me') || process.argv.includes('--serve')) {
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, close)
     if (process.argv.includes('--me')) await import('../src/start.ts')
     else await import('./dev.ts')

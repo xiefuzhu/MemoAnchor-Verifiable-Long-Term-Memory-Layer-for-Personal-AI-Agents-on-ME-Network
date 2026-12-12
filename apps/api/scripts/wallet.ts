@@ -29,12 +29,12 @@ app.get('/info', async () => ({ chainId, genesis: meGenesis, ...await quote(clie
 const hashes = z.object({ deploymentHash: hash, writeHash: hash.optional() }).strict()
 app.post('/receipt', async (request, reply) => {
   const body = hashes.safeParse(request.body)
-  if (!body.success) return reply.code(400).send({ message: '交易哈希须为 0x 开头的 32 字节十六进制值。' })
+  if (!body.success) return reply.code(400).send({ message: 'Enter a 32-byte hexadecimal hash starting with 0x.' })
   const { deploymentHash, writeHash } = body.data
   const receipt = await client.waitForTransactionReceipt({
     hash: writeHash ?? deploymentHash, timeout: 45000, pollingInterval: 2500, checkReplacement: false
   })
-  if (receipt.status !== 'success') throw Error('交易已回退，请核对钱包记录。')
+  if (receipt.status !== 'success') throw Error('Transaction reverted. Check the wallet activity.')
   const { chain, registry, deploymentBlock } = await inspectDeployment(client, chainId, owner, deploymentHash)
   const commitment = firstCommitment(chainId, registry, owner, deploymentHash)
   const info = { registry, deploymentBlock, deploymentHash }

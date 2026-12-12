@@ -11,6 +11,9 @@
     "dev:offline": "node scripts/offline.ts --serve",
     "start:offline": "node scripts/offline.ts --me",
     "demo:offline": "node scripts/offline.ts",
+    "sample:record": "node scripts/offline.ts --record",
+    "sample:review": "node scripts/review.ts",
+    "sample:reader": "node scripts/review.ts --serve",
     "showcase": "node scripts/demo.ts --keep-open",
     "showcase:offline": "node scripts/offline.ts --keep-open",
     "start": "node src/start.ts",
@@ -24,6 +27,7 @@
     "me:wallet": "node scripts/wallet.ts",
     "me:bootstrap": "node scripts/bootstrap.ts",
     "me:proof": "node scripts/proof.ts",
+    "me:meeting": "node scripts/meeting-cli.ts",
     "me:probe": "node scripts/probe.ts",
     "me:verify": "node scripts/verify.ts"
   },

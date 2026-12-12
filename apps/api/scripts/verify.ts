@@ -5,9 +5,11 @@ import { Agent } from '../src/agent.ts'
 import { Store } from '../src/store.ts'
 import { verifyBackup, verifyBackupInput } from '../src/backup.ts'
 import { verifyReceipt, verifyReceiptInput } from '../src/receipt.ts'
+import { toEvm } from '../src/identity.ts'
 
-const [path, owner, agentId] = process.argv.slice(2)
-if (!path || !owner || !agentId) throw Error('Usage: npm run me:verify -- FILE EXPECTED_WALLET AGENT_ID')
+const [path, address, agentId] = process.argv.slice(2)
+if (!path || !address || !agentId) throw Error('Usage: npm run me:verify -- FILE EXPECTED_WALLET AGENT_ID')
+const owner = toEvm(address)
 const { rpc, chainId } = network()
 const chain = new Registry(clientFor(rpc), { chainId, registry: registryAddress() })
 const file = JSON.parse(readFileSync(path, 'utf8'))

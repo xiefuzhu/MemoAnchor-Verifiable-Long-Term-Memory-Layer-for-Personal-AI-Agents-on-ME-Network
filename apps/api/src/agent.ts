@@ -1,10 +1,10 @@
 import type {
   ApprovalDraft, ApprovalRequest, Confirmation, ConfirmRequest, History, PreviewRequest,
-  Receipt, Scope, VersionDraft, VersionRequest
+  Receipt, SavedOperation, Scope, VersionDraft, VersionRequest
 } from '../../../packages/schema/index.ts'
 import { type Commitment, Registry } from './chain.ts'
 import { Problem, conflict } from './errors.ts'
-import { approvalDigest, buildPreview, buildVersion, publicVersion, reconstructRoot, type Pending } from './memory.ts'
+import { approvalDigest, buildPreview, buildVersion, publicVersion, reconstructRoot, savedPreview, type Pending } from './memory.ts'
 import { Store } from './store.ts'
 
 function commitment(pending: Pending): Commitment {
@@ -24,6 +24,21 @@ export class Agent {
     let head: number | null = null
     try { await this.chain.check(); head = await this.chain.head(scope) } catch { /* Show the local history as unverified. */ }
     return { ...scope, head, versions: this.store.versions(scope).map(publicVersion), inbox: this.store.inbox(scope) }
+  }
+
+  saved(req: ApprovalRequest): SavedOperation {
+    const { pending, confirmed } = this.store.operation(req, req.operationId)
+    if (confirmed) return confirmed
+    if (pending.action === 'version') {
+      const { operationId, version, root, change, rules } = pending.data
+      if (reconstructRoot(pending.data) !== root) conflict('MEMORY_MISMATCH', 'The pending version changed.')
+      return { status: 'draft', kind: 'version', operationId, version, root, change, rules }
+    }
+    const p = pending.data.publication
+    const version = this.store.versions(req).find(v => v.version === p.version)
+    if (!version || reconstructRoot(version) !== version.root) conflict('MEMORY_MISMATCH', 'Verify the saved memory.')
+    const preview = savedPreview(pending.data, version, this.store.extraction(p.extractionId))
+    return { status: 'draft', kind: 'approval', operationId: p.operationId, preview }
   }
 
   async version(req: VersionRequest): Promise<VersionDraft> {
@@ -67,7 +82,7 @@ export class Agent {
     if (approvalDigest(p, salt) !== digest) conflict('PREVIEW_MISMATCH', 'Rebuild this preview.')
     const tx = await this.chain.preflight(commitment(pending))
     return {
-      operationId: req.operationId, digest, version: p.version, root: p.root,
+      operationId: req.operationId, digest, salt, version: p.version, root: p.root,
       chainId: this.chain.target.chainId, tx,
       summary: 'Approve the public copy for ' + p.audience + ' using v' + p.version
     }

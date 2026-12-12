@@ -1,0 +1,130 @@
+{
+  "format": "memoanchor-meeting-evidence-v1",
+  "chainId": 31337,
+  "registry": "0x919A57813Af5C61Cd199f4Cc679e4539d1E8F5c1",
+  "owner": "0xe48D420fc2FE9724823BEFB1c6dba26b8Eaed77a",
+  "agentId": "release-partners",
+  "versionTransactions": [
+    "0xdb56ba9e9fac2292fc1ebd3bca5ab1e73de20422292683a6ca0e985e831e6682",
+    "0xac6b7aa6110759430e46e4375fd5c334360478ee26d39cb4d3ba7d680c8e14fa",
+    "0x4d0617be603d73c57aa5520cee2c217739ba92ee0c5ecb5b73c9c48531f3d143"
+  ],
+  "approvalTransaction": "0xd62e15481b626e822ba3f5cce739fa22f7e03a3640ad77cf538749e1cd3275de",
+  "extractionId": "0x5675097679082246a228ee80a262d5029a66feff9eff038e19f67eedd3acd98f",
+  "oldPreview": {
+    "owner": "0xe48D420fc2FE9724823BEFB1c6dba26b8Eaed77a",
+    "agentId": "release-partners",
+    "version": 2,
+    "extractionId": "0x5675097679082246a228ee80a262d5029a66feff9eff038e19f67eedd3acd98f",
+    "audience": "partners",
+    "root": "0x923f9e74809f3a24520ce6cdbc912af97bd1b0cc9825647317a2ae7936104ec6",
+    "operationId": "0xdc292990b1f349997273d09921b2386705dc3a5941299db0cbe75b6be79ec519",
+    "draft": {
+      "body": "Decisions\n• Approved the Northstar partner preview for Tuesday.\n\nActions\nBen\n• Send the Northstar preview link to partners. (Monday)\nLin\n• Prepare the Northstar FAQ.",
+      "citations": [
+        {
+          "lineId": "m2-u1",
+          "quote": "We approved the Northstar partner preview for Tuesday."
+        },
+        {
+          "lineId": "m2-u2",
+          "quote": "I will send the Northstar preview link to partners by Monday."
+        },
+        {
+          "lineId": "m2-u3",
+          "quote": "I will prepare the Northstar FAQ. We have not agreed a deadline."
+        }
+      ]
+    },
+    "internal": {
+      "body": "Decisions\n• Approved the Northstar partner preview for Tuesday.\n\nActions\nBen\n• Send the Northstar preview link to partners. (Monday)\nLin\n• Prepare the Northstar FAQ.",
+      "citations": [
+        {
+          "lineId": "m2-u1",
+          "quote": "We approved the Northstar partner preview for Tuesday."
+        },
+        {
+          "lineId": "m2-u2",
+          "quote": "I will send the Northstar preview link to partners by Monday."
+        },
+        {
+          "lineId": "m2-u3",
+          "quote": "I will prepare the Northstar FAQ. We have not agreed a deadline."
+        }
+      ]
+    },
+    "applied": [
+      "groupByOwner",
+      "review"
+    ],
+    "digest": "0xbff5252d8929bc9779d9f7a85d13dc14e1696339b8ae5d59e42e23554e3a4655"
+  },
+  "oldSalt": "0x149472a4a89d3c1347e5c3280cb5bb915a2678d03dbca3224501ffcd1d1c153f",
+  "restoredPreview": {
+    "owner": "0xe48D420fc2FE9724823BEFB1c6dba26b8Eaed77a",
+    "agentId": "release-partners",
+    "version": 3,
+    "extractionId": "0x5675097679082246a228ee80a262d5029a66feff9eff038e19f67eedd3acd98f",
+    "audience": "partners",
+    "root": "0x258bfcd97f4fef8251df6f4cea75d87721317cd4d856c96ad9b3c6e44bfbe301",
+    "operationId": "0xcecb20f68d8e3d48f6a0d460822bcd874eb5d56f9534ccce19324fb41afcdb1d",
+    "draft": {
+      "body": "Decisions\n• Approved the Autumn Release partner preview for Tuesday.\n\nActions\nBen\n• Send the Autumn Release preview link to partners. (Monday)\nLin\n• Prepare the Autumn Release FAQ.",
+      "citations": [
+        {
+          "lineId": "m2-u1",
+          "quote": "We approved the Autumn Release partner preview for Tuesday."
+        },
+        {
+          "lineId": "m2-u2",
+          "quote": "I will send the Autumn Release preview link to partners by Monday."
+        },
+        {
+          "lineId": "m2-u3",
+          "quote": "I will prepare the Autumn Release FAQ. We have not agreed a deadline."
+        }
+      ]
+    },
+    "internal": {
+      "body": "Decisions\n• Approved the Northstar partner preview for Tuesday.\n\nActions\nBen\n• Send the Northstar preview link to partners. (Monday)\nLin\n• Prepare the Northstar FAQ.",
+      "citations": [
+        {
+          "lineId": "m2-u1",
+          "quote": "We approved the Northstar partner preview for Tuesday."
+        },
+        {
+          "lineId": "m2-u2",
+          "quote": "I will send the Northstar preview link to partners by Monday."
+        },
+        {
+          "lineId": "m2-u3",
+          "quote": "I will prepare the Northstar FAQ. We have not agreed a deadline."
+        }
+      ]
+    },
+    "applied": [
+      "groupByOwner",
+      "publicName",
+      "review"
+    ],
+    "digest": "0x89ab5ff7a685b9c0b171572247bc7663afe52fcd88080c9aa6232c2b047e003a"
+  },
+  "stale": {
+    "code": "STALE_VERSION",
+    "version": 2,
+    "head": 3,
+    "canApprove": false,
+    "rootMatches": true,
+    "blockNumber": "4",
+    "revertData": "0x90e6895600000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000003",
+    "call": {
+      "from": "0xe48D420fc2FE9724823BEFB1c6dba26b8Eaed77a",
+      "to": "0x919A57813Af5C61Cd199f4Cc679e4539d1E8F5c1",
+      "data": "0x64c3f19bdc7290de52989f0ebbad3ddfa0e6df6cf50be12f9aa2e3c1aaefa60ee5675f8b0000000000000000000000000000000000000000000000000000000000000002923f9e74809f3a24520ce6cdbc912af97bd1b0cc9825647317a2ae7936104ec6dc292990b1f349997273d09921b2386705dc3a5941299db0cbe75b6be79ec519bff5252d8929bc9779d9f7a85d13dc14e1696339b8ae5d59e42e23554e3a4655",
+      "value": "0x0",
+      "blockNumber": "4"
+    },
+    "status": 409,
+    "message": "Rebuild the preview from the current memory."
+  }
+}

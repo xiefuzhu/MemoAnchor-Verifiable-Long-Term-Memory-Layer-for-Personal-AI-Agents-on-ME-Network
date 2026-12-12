@@ -20,22 +20,22 @@ function controls() {
 }
 function ready() {
   el('wallet').hidden = wallets.length < 1 || Boolean(connected) || Boolean(pending) || verified
-  if (pending) return stage(pending.writeHash ? 2 : 1, '已有交易，继续查询回执', '重新核验')
-  if (verified) return stage(3, '合约与首条存证已核验')
-  if (!info) return stage(0, '网络状态暂时不可用', '刷新')
+  if (pending) return stage(pending.writeHash ? 2 : 1, 'A transaction is waiting for verification', 'Check receipt')
+  if (verified) return stage(3, 'Registry and first anchor verified')
+  if (!info) return stage(0, 'Network unavailable', 'Refresh')
   if (connected) {
-    if (deployed) return stage(2, '运行时代码一致，请在钱包中确认首次写入', '签名写入摘要')
-    return stage(1, '地址和 ME 测试网均已核对', '签名部署合约')
+    if (deployed) return stage(2, 'Runtime verified. Confirm the first write in the wallet.', 'Sign first anchor')
+    return stage(1, 'Account and ME testnet verified', 'Sign deployment')
   }
-  if (!wallets.length) return stage(0, '未检测到 EVM 浏览器钱包', '重新检测')
-  stage(0, '选择持有上方地址的浏览器钱包', '连接并核对网络')
+  if (!wallets.length) return stage(0, 'No browser wallet detected', 'Try again')
+  stage(0, 'Select a wallet for the address above', 'Connect and verify network')
 }
 function detect() {
   window.dispatchEvent(new Event('eip6963:requestProvider'))
-  for (const provider of window.ethereum?.providers || [window.ethereum]) addWallet(provider, '浏览器钱包')
+  for (const provider of window.ethereum?.providers || [window.ethereum]) addWallet(provider, 'Browser wallet')
   ready()
-  if (!wallets.length) status('请在已连接该账户、支持 EVM 的浏览器中打开此本机地址。手机钱包不会自动连接电脑。')
-  else status('连接钱包将请求公开地址。每笔交易均需单独签名。')
+  if (!wallets.length) status('Open this local page in an EVM-enabled browser with this account. Phone wallets need a separate connection.')
+  else status('Connecting requests your public address. Review and sign each transaction separately.')
 }
 function addWallet(provider, name) {
   if (!provider?.request || wallets.includes(provider)) return
@@ -43,21 +43,21 @@ function addWallet(provider, name) {
   wallets.push(provider)
   if (info && !busy && !pending && !connected && !verified) {
     ready()
-    status('连接钱包将请求公开地址。每笔交易均需单独签名。')
+    status('Connecting requests your public address. Review and sign each transaction separately.')
   }
 }
-window.addEventListener('eip6963:announceProvider', event => addWallet(event.detail?.provider, event.detail?.info?.name || 'EVM 钱包'))
-window.addEventListener('ethereum#initialized', () => addWallet(window.ethereum, '浏览器钱包'))
+window.addEventListener('eip6963:announceProvider', event => addWallet(event.detail?.provider, event.detail?.info?.name || 'EVM wallet'))
+window.addEventListener('ethereum#initialized', () => addWallet(window.ethereum, 'Browser wallet'))
 async function rpc(route, body) {
   const r = await fetch(route, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})
   const json = await r.json()
-  if (!r.ok) throw Error(json.message || '暂时无法核验交易')
+  if (!r.ok) throw Error(json.message || 'Unable to verify the transaction yet')
   return json
 }
 async function checkProvider(wallet, connect) {
   const req = (method, params) => wallet.request({ method, params })
   const [address] = await req(connect ? 'eth_requestAccounts' : 'eth_accounts')
-  if (address?.toLowerCase() !== info.owner.toLowerCase()) throw Error('当前钱包地址与部署账户不同。请在钱包里切换账户，再连接。')
+  if (address?.toLowerCase() !== info.owner.toLowerCase()) throw Error('Switch to the deployment account in your wallet and reconnect.')
   const chainId = '0x' + info.chainId.toString(16)
   if (connect && Number(await req('eth_chainId')) !== info.chainId) {
     try { await req('wallet_switchEthereumChain', [{ chainId }]) }
@@ -67,9 +67,9 @@ async function checkProvider(wallet, connect) {
         rpcUrls: ['http://118.175.0.249:8545'], nativeCurrency: { name: 'MEC', symbol: 'MEC', decimals: 18 } }])
     }
   }
-  if (Number(await req('eth_chainId')) !== info.chainId) throw Error('请切换至 ME Hub 测试网 400。')
+  if (Number(await req('eth_chainId')) !== info.chainId) throw Error('Switch to ME Hub testnet 400.')
   const genesis = await req('eth_getBlockByNumber', ['0x1', false])
-  if (genesis?.hash !== info.genesis) throw Error('首个区块与 ME 测试网不符，已停止发送。')
+  if (genesis?.hash !== info.genesis) throw Error('The first block differs from ME testnet. Sending stopped.')
   return chainId
 }
 function render(list) {
@@ -86,33 +86,33 @@ function render(list) {
 const key = () => 'memoanchor:400:' + info.genesis + ':' + info.owner
 async function verify(hashes) {
   if (!/^0x[a-fA-F0-9]{64}$/.test(hashes.deploymentHash) ||
-      (hashes.writeHash && !/^0x[a-fA-F0-9]{64}$/.test(hashes.writeHash))) throw Error('请输入完整的 EVM 交易哈希。')
+      (hashes.writeHash && !/^0x[a-fA-F0-9]{64}$/.test(hashes.writeHash))) throw Error('Enter the full EVM transaction hash.')
   pending = hashes
   el('deploy').value = hashes.deploymentHash
   el('write').value = hashes.writeHash || ''
   localStorage.setItem(key(), JSON.stringify(hashes))
-  status('等待交易回执，正在核对发送人、输入和链上代码。不要重复签名。')
+  status('Waiting for the receipt and checking sender, input and code. Do not sign again.')
   const result = await rpc('/receipt', hashes)
   deployed = result
   pending = null
   verified = Boolean(result.proof)
-  const rows = [['合约地址', result.registry], ['部署区块', result.deploymentBlock], ['部署交易', result.deploymentHash]]
+  const rows = [['Registry', result.registry], ['Deploy block', result.deploymentBlock], ['Deploy transaction', result.deploymentHash]]
   if (verified) {
-    rows.push(['存证区块', result.proof.blockNumber], ['存证交易', result.proof.txHash], ['回读摘要', result.proof.readBack])
-    status('已核对 Anchored 事件，回读的第 1 版摘要匹配。核验凭据已保存到本机。')
+    rows.push(['Anchor block', result.proof.blockNumber], ['Anchor transaction', result.proof.txHash], ['Verified root', result.proof.readBack])
+    status('The Anchored event and version one root match. Evidence was saved locally.')
   } else {
-    rows.push(['待写摘要', result.root])
-    status('合约已部署。首次写入的摘要由部署记录生成，不包含会议正文。')
+    rows.push(['Proposed root', result.root])
+    status('Registry deployed. The first root is derived from the deployment record. It contains no meeting text.')
   }
   render(rows)
-  if (result.configSaved === false) status('已核验，原有配置保持不变。请将 ME_REGISTRY 设为上方合约地址。')
+  if (result.configSaved === false) status('Verified. Your existing settings were preserved. Set ME_REGISTRY to the address above.')
 }
 async function run(task) {
   if (busy) return
   busy = true
   controls()
   try { await task() } catch (e) {
-    status(e.code === 4001 ? '钱包已取消操作。' : e.message || '连接失败，请重试。', true)
+    status(e.code === 4001 ? 'Wallet request cancelled.' : e.message || 'Connection failed. Try again.', true)
   } finally { busy = false; ready(); controls() }
 }
 el('check').onclick = () => run(() => verify({ deploymentHash: el('deploy').value.trim(), writeHash: el('write').value.trim() || undefined }))
@@ -124,13 +124,13 @@ el('act').onclick = () => run(async () => {
     const wallet = wallets[Number(el('wallet').value)]
     await checkProvider(wallet, true)
     connected = wallet
-    status(deployed ? '首次写入仅使用测试摘要。' : '即将创建 MemoryRegistry，交易金额为 0 MEC。')
+    status(deployed ? 'The first write uses a test commitment.' : 'The wallet will create MemoryRegistry with a value of zero MEC.')
     return
   }
   const wallet = connected
   let chainId
   try { chainId = await checkProvider(wallet, false) } catch (e) { connected = undefined; throw e }
-  status('请在钱包中核对本次交易。')
+  status('Review the transaction in your wallet.')
   const tx = { ...(deployed || info).request, chainId }
   const hash = await wallet.request({ method: 'eth_sendTransaction', params: [tx] })
   await verify(deployed ? { deploymentHash: deployed.deploymentHash, writeHash: hash } : { deploymentHash: hash })
@@ -140,7 +140,7 @@ run(async () => {
   el('balance').textContent = info.balance + ' MEC'
   el('me').textContent = info.meAddress
   el('evm').textContent = info.owner
-  el('cost').textContent = Number(info.gas).toLocaleString('en-US') + ' gas · 约 ' + info.fee + ' MEC'
+  el('cost').textContent = Number(info.gas).toLocaleString('en-US') + ' gas · about ' + info.fee + ' MEC'
   el('runtime').textContent = info.runtimeHash
   detect()
   const saved = localStorage.getItem(key())

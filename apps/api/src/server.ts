@@ -12,6 +12,7 @@ import type { Health, Hex, Tx } from '../../../packages/schema/index.ts'
 
 export type ServerOptions = {
   agent: Agent; model?: Model; rest?: string; webOrigin?: string; readOnly?: boolean
+  mode?: Health['mode']
   local?: { owner: Hex; send: (tx: Tx) => Promise<Hex> }
 }
 
@@ -46,11 +47,19 @@ export function createServer(options: ServerOptions) {
     return reply.code(500).send({ code: 'INTERNAL', message: 'Unable to process the local request.' })
   })
   app.get('/health', async (): Promise<Health> => ({
-    ...agent.chain.target, mode: local ? 'local' : 'me', demoOwner: local?.owner,
+    ...agent.chain.target, mode: options.mode ?? (local ? 'local' : 'me'), demoOwner: local?.owner,
     modelConfigured: Boolean(model), readOnly
   }))
   app.get('/identity', async req => lookupIdentity(input.scope.pick({ owner: true }).parse(req.query).owner, rest))
   app.get('/history', async req => agent.history(input.scope.parse(req.query)))
+  app.get('/extraction', async req => agent.store.extraction(input.extractionRef.parse(req.query).extractionId))
+  app.get('/operation', async req => agent.saved(input.operation.parse(req.query)))
+  app.get('/receipt', async (req, reply) => {
+    const op = input.operation.parse(req.query)
+    const receipt = agent.store.receipt(op, op.operationId)
+    reply.header('Content-Disposition', 'attachment; filename="memoanchor-' + op.operationId + '.json"')
+    return receipt
+  })
   app.post('/verify', async req => {
     if (req.body && typeof req.body === 'object' && 'receipt' in req.body) {
       return verifyReceipt(agent.chain, verifyReceiptInput.parse(req.body))

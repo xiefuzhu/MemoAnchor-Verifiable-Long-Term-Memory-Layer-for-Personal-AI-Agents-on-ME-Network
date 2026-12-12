@@ -8,7 +8,7 @@ import { foundry } from 'viem/chains'
 import { Registry, bytecode, clientFor } from '../src/chain.ts'
 import type { Tx } from '../../../packages/schema/index.ts'
 
-export async function startLocalChain() {
+export async function startAnvil() {
   const os = process.platform
   const arch = process.arch === 'x64' ? 'amd64' : process.arch
   const binary = os === 'win32' ? 'anvil.exe' : 'anvil'
@@ -33,6 +33,17 @@ export async function startLocalChain() {
       if (await client.getChainId().catch(() => 0) === foundry.id) break
       await pause(75)
     }
+    if (await client.getChainId() !== foundry.id) throw Error('Unexpected local EVM network.')
+    return { rpc, client, close }
+  } catch (e) {
+    close()
+    throw e
+  }
+}
+
+export async function startLocalChain() {
+  const { rpc, client, close } = await startAnvil()
+  try {
     const wallet = createWalletClient({ chain: foundry, transport: http(rpc, { retryCount: 0 }) })
     const [owner, other] = await wallet.getAddresses()
     const deploymentHash = await wallet.deployContract({ account: owner, abi: [], bytecode })

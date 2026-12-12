@@ -69,9 +69,9 @@ export class Registry {
     }
   }
 
-  async preflight(c: Commitment) {
+  async preflight(c: Commitment, at?: bigint) {
     await this.check()
-    const blockNumber = await this.client.getBlockNumber()
+    const blockNumber = at ?? await this.client.getBlockNumber()
     const tx = this.transaction(c)
     try {
       await this.client.simulateContract({
