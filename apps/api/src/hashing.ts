@@ -14,15 +14,35 @@ export const hashOf = (domain: string, value: unknown) =>
   keccak256(stringToHex('MemoAnchor/1/' + domain + '\n' + canonical(value)))
 export const nonce = () => bytesToHex(randomBytes(32))
 
-export function merkle(leaves: Hex[]): Hex {
+const parent=(left:Hex,right:Hex)=>hashOf('node',[left,right])
+
+// Retain the levels only for this request, so several hits can share one tree build.
+export function merkleTree(leaves: Hex[]) {
   if (!leaves.length) throw Error('Missing memory metadata')
-  let level = leaves
-  while (level.length > 1) {
-    const next: Hex[] = []
-    for (let i = 0; i < level.length; i += 2) {
-      next.push(hashOf('node', [level[i], level[i + 1] ?? level[i]]))
-    }
-    level = next
+  const levels=[leaves]
+  let level=leaves
+  while (level.length>1) {
+    const next:Hex[]=[]
+    for (let i=0;i<level.length;i+=2) next.push(parent(level[i],level[i+1]??level[i]))
+    levels.push(next)
+    level=next
   }
-  return level[0]
+  function path(index:number) {
+    const siblings:Hex[]=[]
+    for (let i=0;i<levels.length-1;i++) {
+      const row=levels[i]
+      siblings.push(index%2 ? row[index-1] : row[index+1]??row[index])
+      index=Math.floor(index/2)
+    }
+    return siblings
+  }
+  return {root:level[0],path}
+}
+
+export function foldProof(leaf:Hex,index:number,siblings:Hex[]) {
+  for (const sibling of siblings) {
+    leaf=index%2 ? parent(sibling,leaf) : parent(leaf,sibling)
+    index=Math.floor(index/2)
+  }
+  return leaf
 }

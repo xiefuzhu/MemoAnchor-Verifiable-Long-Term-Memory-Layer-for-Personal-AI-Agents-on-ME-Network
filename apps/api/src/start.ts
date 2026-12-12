@@ -1,16 +1,21 @@
 import { join } from 'node:path'
 import { PersonalAgent } from './agent.ts'
-import { Registry } from './chain.ts'
-import { configuredModel, dataDir, env, listener, registryAddress } from './config.ts'
+import { BaseError } from 'viem'
+import { clientFor, Registry } from './chain.ts'
+import { configuredModel, dataDir, env, listener, network, registryAddress } from './config.ts'
 import { resolveIdentity } from './identity.ts'
 import { createServer } from './server.ts'
 import { Store } from './store.ts'
-import { meTestnet } from '../scripts/me-testnet.ts'
+import { meGenesis } from '../scripts/me-testnet.ts'
 
-const {client,chainId}=await meTestnet()
+const {rpc,chainId}=network()
+if (chainId!==400) throw Error('This profile supports ME testnet only.')
 const registry=registryAddress()
-const chain=new Registry(client,{chainId,registry})
-await chain.check()
+const chain=new Registry(clientFor(rpc),{chainId,registry},meGenesis)
+try { await chain.check() } catch (error) {
+  if (!(error instanceof BaseError)) throw error
+  console.warn('ME RPC offline. Local edits are available, signed operations require reconnection.')
+}
 const {idleMs,...listen}=listener()
 const store=new Store(join(dataDir,'personal-'+chainId+'-'+registry+'.sqlite'))
 const agent=new PersonalAgent(store,chain,configuredModel())

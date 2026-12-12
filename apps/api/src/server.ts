@@ -9,7 +9,7 @@ import { Problem } from './errors.ts'
 import { resolveIdentity, toEvm, type IdentityLookup } from './identity.ts'
 import * as input from './input.ts'
 import { checkpoint, keyOf } from './memory.ts'
-import { verifyReceipt } from './proofs.ts'
+import { verifyNote, verifyReceipt } from './proofs.ts'
 
 type Options={
   local?:{owner:Hex;send:(tx:Tx)=>Promise<Hex>}
@@ -67,18 +67,21 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
     return auth.login(data,data.nonce,data.signature)
   })
 
+  function authorize(scope:Scope,header?:string) {
+    if (scope.owner!==local?.owner) auth.authorize(scope,header)
+  }
   function route<T extends Scope>(method:'GET'|'POST',url:string,schema:z.ZodType<T>,run:(scope:Scope,data:T)=>unknown) {
     app.route({method,url,handler:async req=>{
       const data=schema.parse(method==='GET'?req.query:req.body)
       const scope={owner:data.owner,agentId:data.agentId}
-      if (scope.owner!==local?.owner) auth.authorize(scope,req.headers.authorization)
+      authorize(scope,req.headers.authorization)
       return run(scope,data)
     }})
   }
   route('GET','/memory',input.history,(s,d)=>agent.memory(s,d.version))
-  route('GET','/recall',input.recall,(s,d)=>agent.recall(s,d.q,d.version))
+  route('GET','/recall',input.recall,(s,d)=>agent.recall(s,d.q,d.version,d.includeProof))
   route('GET','/notes/export',input.scope,s=>agent.exportNotes(s))
-  route('POST','/agent/run',input.run,(s,d)=>agent.run(s,d.q))
+  route('POST','/agent/run',input.run,(s,d)=>agent.run(s,d.q,d.includeProof))
   route('POST','/notes',input.edit,async(s,d)=>{
     const memory=await agent.edit(s,d.note)
     schedule(s)
@@ -90,12 +93,20 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
     return memory
   })
   route('POST','/snapshots',input.scope,s=>agent.snapshot(s))
-  route('POST','/verify',input.check,(s,d)=>agent.verify(s,d.version,d.notes))
+  app.post('/verify',async req=>{
+    const data=input.check.parse(req.body)
+    if (data.proof) return verifyNote(chain,data,data.version,data.notes![0],data.proof)
+    authorize(data,req.headers.authorization)
+    return agent.verify(data,data.version,data.notes)
+  })
   route('POST','/actions',input.report,(s,d)=>agent.report(s,d))
   route('POST','/actions/anchor',input.actionRef,(s,d)=>agent.anchor(s,d.id))
   route('POST','/actions/verify',input.actionRef,(s,d)=>verifyReceipt(chain,s,agent.receipt(s,d.id)))
   route('GET','/actions/receipt',input.actionRef,(s,d)=>agent.receipt(s,d.id))
-  route('POST','/receipts/verify',input.portable,(s,d)=>verifyReceipt(chain,s,d.receipt,d))
+  app.post('/receipts/verify',async req=>{
+    const data=input.portable.parse(req.body)
+    return verifyReceipt(chain,data,data.receipt,data)
+  })
   route('POST','/backup',input.scope.extend({password:input.password}),(s,d)=>agent.backup(s,d.password))
   route('POST','/import',input.scope.extend({password:input.password,backup:envelope}),(s,d)=>agent.import(s,d.password,d.backup))
   route('GET','/operation',input.operation,(s,d)=>agent.operation(s,d.operationId))

@@ -34,16 +34,27 @@ function callSpec(c: Commitment) {
 export class Registry {
   client: PublicClient
   target: Target
-  constructor(client: PublicClient, target: Target) {
+  private genesis?: Hex
+  private checking?: Promise<void>
+  constructor(client: PublicClient, target: Target, genesis?: Hex) {
+    this.genesis = genesis
     this.client = client
     this.target = { ...target, registry: getAddress(target.registry) }
   }
 
-  async check() {
-    const [id, code] = await Promise.all([
-      this.client.getChainId(), this.client.getBytecode({ address: this.target.registry })
+  check() {
+    // Share the same network probe among concurrent timeline and receipt reads.
+    this.checking ??= this.inspect().finally(() => { this.checking = undefined })
+    return this.checking
+  }
+
+  private async inspect() {
+    const [id, code, first] = await Promise.all([
+      this.client.getChainId(), this.client.getBytecode({ address: this.target.registry }),
+      this.genesis ? this.client.getBlock({ blockNumber: 1n }) : undefined
     ])
-    if (id !== this.target.chainId || !code || keccak256(code) !== artifact.runtimeHash) {
+    if (id !== this.target.chainId || !code || keccak256(code) !== artifact.runtimeHash ||
+        (this.genesis && first?.hash !== this.genesis)) {
       throw new Problem(503, 'REGISTRY_MISMATCH', 'Check the network, registry address and deployed bytecode.')
     }
   }

@@ -304,7 +304,7 @@
         ],
         "summary": "检索记忆",
         "operationId": "getRecall",
-        "description": "text 按本地分词检索，model 按标题、标签与关联选择笔记。命中草稿时 version 为 null。",
+        "description": "text 按本地分词检索，model 按标题、标签与关联选择笔记。命中草稿时 version 为 null。 指定 includeProof=true 可返回每条笔记的 Merkle 证明，需要已签名版本。",
         "parameters": [
           {
             "name": "owner",
@@ -341,6 +341,14 @@
               "type": "integer"
             },
             "example": 1
+          },
+          {
+            "name": "includeProof",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -571,7 +579,7 @@
         ],
         "summary": "请求 Agent 回溯并记录操作",
         "operationId": "postAgentRun",
-        "description": "实际执行记忆检索，返回结果与 source=agent 的本地回执。",
+        "description": "执行 memory.recall，includeProof=true 时执行 memory.prove 并提供单条 Merkle 证明。返回结果与 source=agent 的本地回执。",
         "requestBody": {
           "required": true,
           "content": {
@@ -592,6 +600,9 @@
                   },
                   "q": {
                     "type": "string"
+                  },
+                  "includeProof": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -762,7 +773,7 @@
         ],
         "summary": "核验记忆内容",
         "operationId": "postVerify",
-        "description": "可提交完整 notes 副本进行对比，不修改原始快照。",
+        "description": "整版核验需工作区授权。提供 proof 和 notes:[note] 时可在无本机数据、未登录的情况下独立验证一条笔记。",
         "requestBody": {
           "required": true,
           "content": {
@@ -788,6 +799,22 @@
                     "type": "array",
                     "items": {
                       "$ref": "#/components/schemas/Note"
+                    }
+                  },
+                  "proof": {
+                    "$ref": "#/components/schemas/NoteProof"
+                  }
+                },
+                "dependentSchemas": {
+                  "proof": {
+                    "required": [
+                      "notes"
+                    ],
+                    "properties": {
+                      "notes": {
+                        "minItems": 1,
+                        "maxItems": 1
+                      }
                     }
                   }
                 }
@@ -1191,12 +1218,6 @@
         "x-modes": [
           "local",
           "me"
-        ],
-        "security": [
-          {
-            "wallet": []
-          },
-          {}
         ]
       }
     },
@@ -2018,6 +2039,9 @@
                 },
                 "reason": {
                   "type": "string"
+                },
+                "proof": {
+                  "$ref": "#/components/schemas/NoteProof"
                 }
               }
             }
@@ -2339,6 +2363,44 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "NoteProof": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "root",
+          "operationId",
+          "txHash",
+          "salt",
+          "leafIndex",
+          "siblings"
+        ],
+        "properties": {
+          "root": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "operationId": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "txHash": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "salt": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "leafIndex": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "siblings": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 52,
+            "items": {
+              "$ref": "#/components/schemas/Hex"
+            }
           }
         }
       }

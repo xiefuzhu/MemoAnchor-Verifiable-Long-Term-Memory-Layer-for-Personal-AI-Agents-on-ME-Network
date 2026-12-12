@@ -25,6 +25,8 @@ npm run dev
 
 下文 `S` 表示顶层字段 `owner`（0x 开头的 EVM 地址）和 `agentId`（建议 `personal`）。GET 用 UTF-8 查询参数，POST 用 `application/json`，无 `data` 外层。版本是正整数，时间为 UTC ISO 8601。哈希、地址和交易数据保留 0x 前缀。
 
+想先验证完整调用链，可在 `apps/api` 执行 `npm run demo`。若本机已启动 Magpie，用 `npm run demo -- --magpie`。命令自建临时链和随机端口，完成检索、单条核验、改动告警、签名及回执验证后退出，不占用 8787。
+
 ### 第一轮联调
 
 1. `GET /memory?owner=…&agentId=personal` 取当前视图，再加 `&version=1` 取历史视图。快照按版本降序，历史视图保留时间轴和操作列表。
@@ -40,11 +42,11 @@ npm run dev
 | `GET /health` | 无 | `mode, chainId, registry, agentId, recall, demoOwner?` |
 | `GET /memory` | S + `version?` | `Memory`，含 `head, version, dirty, restoredFrom, notes, snapshots, actions, candidate?` |
 | `POST /notes` | S + `note:{title,body,id?,tags?,links?}` | `Memory`。省略 ID 新增，传现有 ID 更新。省略标签或关联保留原值，空数组清空 |
-| `GET /recall` | S + `q, version?` | `{mode,hits:[{note,version,reason}]}`，只读 |
-| `POST /agent/run` | S + `q` | 实际执行 `memory.recall`，返回 `{recall,action}` |
+| `GET /recall` | S + `q, version?, includeProof?` | `{mode,hits:[{note,version,reason}]}`，只读 |
+| `POST /agent/run` | S + `q, includeProof?` | 执行 `memory.recall` 或 `memory.prove`，返回 `{recall,action}` |
 | `GET /notes/export` | S | `{index,pages:[{id,markdown}]}`，对应 `MEMORY.md` 与 `notes/<id>.md` |
 | `POST /snapshots` | S | `Prepared`，无变化时返回 `409 UNCHANGED` |
-| `POST /verify` | S + `version, notes?` | `{status,version,root,computedRoot,head}`。省略笔记时检查该版存档 |
+| `POST /verify` | S + `version, notes?, proof?` | `{status,version,root,computedRoot,head}`。省略笔记时检查该版存档 |
 | `POST /rollback` | S + `version` | 校验历史版本，恢复为工作副本，返回 `Memory` |
 
 笔记含 `id,title,body,tags,links,updatedAt`。`links` 指向同一工作区中的笔记 ID。核验时提交该版的完整笔记数组，保留原始空白、时间、标签和关联顺序。笔记展示顺序不影响 Merkle Root。
@@ -52,6 +54,12 @@ npm run dev
 `head` 是链上最高版本，无法读取时为 `null`。`version` 是选中版本或草稿基于的版本，新工作区为 0。`dirty=true` 表示本地有修改，命中草稿时 `hits[].version=null`。停止编辑默认 30 秒后自动形成 `candidate:{version,root,createdAt}`。手动存证或 Agent 执行会提前固定候选根。候选没有交易哈希，不能显示为已上链。签名期间继续编辑，确认只提交签名对应的版本，后续修改保留为草稿。
 
 `recall=text` 使用本地分词，`model` 只将问题、笔记标题、标签、ID 和关联发送给配置的模型，正文在本地按命中 ID 取回。模型失败返回 `502 MODEL_UNAVAILABLE`，无匹配则正常返回 `hits:[]`。真实查询可能含敏感内容，建议优先通过 POST 调用并避免记录请求体。
+
+### 只核验一条笔记
+
+在 `GET /recall` 增加 `includeProof=true`，或在 `POST /agent/run` 传布尔值 `includeProof:true`。每条命中会多出 `proof:{root,operationId,txHash,salt,leafIndex,siblings}`。只支持已签名版本。有草稿时，可用 GET 显式指定上次已签名的 `version`。
+
+把选定的 `note`、`proof` 和 `version` 连同 S 交给另一台使用同一网络和合约的设备。该设备可直接 `POST /verify`，提交 `{owner,agentId,version,notes:[note],proof}`，无需登录或导入本地数据库。验证器检查 Merkle 路径、链上版本根及签名交易。只证明这条内容包含在相应版本中，无法据此断言信息本身真实。证明中无其他笔记正文，选中笔记的标题、标签、关联 ID 和更新时间仍随原文披露。
 
 ### 回执和交易
 
@@ -66,13 +74,13 @@ npm run dev
 | `POST /dev/send` | S + `operationId` | `{txHash}`，只限本地临时钱包 |
 | `POST /confirm` | S + `operationId, txHash` | `{status,operationId,txHash}`，`pending` 时稍后用同一哈希重试，`confirmed` 后刷新 |
 
-`source=agent` 表示后端实际执行。检索回执的输入为 `{q}`，输出为返回的 `recall` 对象。外部上报只证明钱包为对应摘要签名，无法证明外部工具实际执行。输入和输出只保存带盐哈希，`tool`、`summary` 会保存在本机并随回执导出。已验证操作只证明当时对应的版本，之后更新记忆不影响原回执。
+`source=agent` 表示后端实际执行。普通检索回执的输入为 `{q}`，`memory.prove` 为 `{q,includeProof:true}`，输出为返回的 `recall` 对象。外部上报只证明钱包为对应摘要签名，无法证明外部工具实际执行。输入和输出只保存带盐哈希，`tool`、`summary` 会保存在本机并随回执导出。已验证操作只证明当时对应的版本，之后更新记忆不影响原回执。
 
 `Prepared` 包含 `kind, chainId, registry, operationId, version, root, digest?, tx`。ME 模式核对当前链、合约和地址后，交由钱包发送原样的 `tx:{from,to,data,value:"0x0"}`，再调用 `/confirm`。合约 `append` 锚定根，`approve` 记录与当前根关联的操作摘要。后端校验交易发送方、调用数据、目标合约、回执与事件。断线恢复时先查 `/operation`。钱包已广播但未上报时，仍需从钱包取得原交易哈希，不要重复发送。
 
 ### ME 身份与迁移
 
-`npm start` 读取 `apps/api/.env`。首次使用可在 Git Bash 运行 `MEMO_ENV=.env.example npm start`，使用仓库公开的 ME 测试网配置。可通过 `MODEL_BASE_URL`、`MODEL_NAME`、`MODEL_API_KEY` 设置兼容网关，默认文本检索。持久化文件位于 `apps/api/.local/personal-<chainId>-<registry>.sqlite`。本地库包含笔记原文，迁移包单独加密。换设备需要导入备份，链上摘要无法还原正文。
+`npm start` 读取 `apps/api/.env`。首次使用可在 Git Bash 运行 `MEMO_ENV=.env.example npm start`，使用仓库公开的 ME 测试网配置。可通过 `MODEL_BASE_URL`、`MODEL_NAME`、`MODEL_API_KEY` 设置兼容网关，默认文本检索。持久化文件位于 `apps/api/.local/personal-<chainId>-<registry>.sqlite`。本地库包含笔记原文，迁移包单独加密。ME RPC 短暂中断时，已授权会话仍可读取和编辑本地笔记，此时 `head=null`，未完成链上复核的历史版本标记为 `unavailable`。恢复网络后可继续准备交易。换设备需要导入备份，链上摘要无法还原正文。
 
 | 接口 | 输入 | 结果 |
 | --- | --- | --- |
@@ -82,7 +90,7 @@ npm run dev
 | `POST /backup` | S + `password` | `Backup`，scrypt + AES-256-GCM，导出已签名快照和已签名回执 |
 | `POST /import` | S + `password,backup` | `Memory`，验证所有权、网络、版本连续性、最新根和回执后写入 |
 
-ME 模式仅 `/health`、`/identity` 和两个登录接口公开。让钱包对 `message` 的原始 UTF-8 字节做 EIP-191 `personal_sign`，提交 65 字节的十六进制签名。其余接口携带 `Authorization: Bearer <token>`，有效期 8 小时，限该地址和 Agent，服务重启后重新登录。不要提交私钥或助记词。
+ME 模式公开 `/health`、`/identity`、两个登录接口，以及仅核验自带材料的 `/receipts/verify` 和附带 `proof` 的 `/verify`。整版核验依然需要登录。让钱包对 `message` 的原始 UTF-8 字节做 EIP-191 `personal_sign`，提交 65 字节的十六进制签名。其余接口携带 `Authorization: Bearer <token>`，有效期 8 小时，限该地址和 Agent，服务重启后重新登录。不要提交私钥或助记词。
 
 `linked` 表示从 ME Hub 查到主账户 `main` 或子账户 `sub` 关联，`unlinked` 表示未关联，`unavailable` 表示服务不可查。首次以已关联地址登录后，本地保存绑定摘要，后续快照将其纳入根。已有绑定的工作区需要匹配的 ME ID。未绑定的钱包可使用地址登录，只显示钱包已验证。关联查询不会发起 ME ID 注册或子账户绑定交易。
 

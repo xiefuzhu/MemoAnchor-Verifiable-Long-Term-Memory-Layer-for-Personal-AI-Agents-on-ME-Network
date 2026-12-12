@@ -1,9 +1,9 @@
 import { zeroHash } from 'viem'
-import type { Action, Note, Scope, ToolReceipt, Verification } from '../../../packages/schema/index.ts'
+import type { Action, Note, NoteProof, Scope, ToolReceipt, Verification } from '../../../packages/schema/index.ts'
 import type { Commitment, Registry } from './chain.ts'
 import { Problem, conflict, unavailable } from './errors.ts'
-import { hashOf } from './hashing.ts'
-import { actionView, digestOf, keyOf, rootOf, type Checkpoint } from './memory.ts'
+import { foldProof, hashOf } from './hashing.ts'
+import { actionView, digestOf, keyOf, noteLeaf, rootOf, type Checkpoint } from './memory.ts'
 
 export function actionCommitment(event:ToolReceipt):Commitment {
   const {owner,agentId,id,version,root,digest}=event
@@ -17,8 +17,8 @@ function failed(error:unknown) {
 
 export async function headOf(chain:Registry, scope:Scope) {
   try {
-    await chain.check()
-    return await chain.head(scope)
+    const [,head]=await Promise.all([chain.check(),chain.head(scope)])
+    return head
   } catch {
     return null
   }
@@ -29,7 +29,7 @@ export async function verifyVersion(chain:Registry, scope:Scope, snapshot:Checkp
   const {version,root,txHash,parentRoot}=snapshot
   const computedRoot=rootOf({...snapshot,notes})
   const result=(status:Verification['status']):Verification=>({version,root,computedRoot,head,status})
-  if (keyOf(snapshot)!==keyOf(scope) || computedRoot!==root || rootOf(snapshot)!==root) return result('mismatch')
+  if (keyOf(snapshot)!==keyOf(scope) || computedRoot!==root || (notes!==snapshot.notes && rootOf(snapshot)!==root)) return result('mismatch')
   if (head===null) return result('unavailable')
   if (version>head) return result('mismatch')
   try {
@@ -42,6 +42,24 @@ export async function verifyVersion(chain:Registry, scope:Scope, snapshot:Checkp
     if (!confirmed) return result('unavailable')
     return result(head===version?'current':'historical')
   } catch (error) { return result(failed(error)) }
+}
+
+// Independent membership check. No workspace, plaintext sibling or login is needed.
+export async function verifyNote(chain:Registry,scope:Scope,version:number,note:Note,proof:NoteProof):Promise<Verification> {
+  const {root,operationId,txHash,salt,leafIndex,siblings}=proof
+  const computedRoot=foldProof(noteLeaf(salt,note),leafIndex,siblings)
+  const head=await headOf(chain,scope)
+  const result=(status:Verification['status']):Verification=>({version,root,computedRoot,head,status})
+  if (computedRoot!==root) return result('mismatch')
+  if (head===null) return result('unavailable')
+  if (version>head) return result('mismatch')
+  try {
+    const c={owner:scope.owner,agentId:scope.agentId,version,root,operationId}
+    const [stored,confirmed]=await Promise.all([chain.root(scope,version),chain.confirm(c,txHash)])
+    if (stored!==root) return result('mismatch')
+    if (!confirmed) return result('unavailable')
+    return result(head===version?'current':'historical')
+  } catch (error) {return result(failed(error))}
 }
 
 export function requireProof(status:Verification['status']|Action['status']) {

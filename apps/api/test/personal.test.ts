@@ -1,4 +1,7 @@
 import {test} from 'node:test'
+import { mkdtempDisposableSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
@@ -68,6 +71,19 @@ test('personal memory: edit in flight, detect tampering, audit, recover on a cle
   const v2=await call('POST /snapshots',s)
   await call('POST /confirm',{...s,operationId:v2.operationId,txHash:tx1},409)
   await sign(v2)
+  const verifier=createServer(new PersonalAgent(second,local.chain))
+  t.after(async()=>verifier.close())
+  const verify=request(verifier)
+  await verify('POST /verify',{...s,version:2},401)
+  const disclosed=await call('POST /agent/run',{...s,q:'隐私',includeProof:true})
+  assert.equal(disclosed.action.tool,'memory.prove')
+  const {note,proof}=disclosed.recall.hits[0]
+  assert.ok(proof)
+  assert.ok(!JSON.stringify(proof).includes('高铁'))
+  assert.equal((await verify('POST /verify',{...s,version:2,notes:[note],proof})).status,'current')
+  assert.equal((await verify('POST /verify',{...s,version:2,notes:[{...note,body:'changed'}],proof})).status,'mismatch')
+  assert.equal((await verify('POST /verify',{...s,version:1,notes:[note],proof})).status,'mismatch')
+  assert.equal((await verify('POST /receipts/verify',{...s,receipt})).status,'verified')
   const historical=await call('GET /memory',{...s,version:1})
   assert.equal(historical.snapshots[1].status,'historical')
   const copy=structuredClone(edited.notes)
@@ -94,6 +110,7 @@ test('personal memory: edit in flight, detect tampering, audit, recover on a cle
   assert.deepEqual(restored.notes,historical.notes)
   await sign(await call('POST /snapshots',s))
   assert.equal((await call('GET /memory',s)).snapshots[0].restoredFrom,1)
+  assert.equal((await verify('POST /verify',{...s,version:2,notes:[note],proof})).status,'historical')
   await other('POST /import',{...s,password,backup},409)
   await other('POST /agent/run',{...s,q:'交通'},409)
   assert.equal((await call('GET /recall',{...s,q:'隐私',version:2})).hits.length,1)
@@ -128,4 +145,33 @@ test('wallet login binds address, agent and ME association without exposing a DI
   did='changed'
   const next=await call('POST /auth/challenge',s)
   await call('POST /auth/verify',{...s,nonce:next.nonce,signature:await wallet.signMessage({message:next.message})},409)
+})
+
+test('SQLite preserves an in-flight operation on restart and offline edits never acquire a verified status',async t=>{
+  const local=await startLocalChain()
+  const tmp=mkdtempDisposableSync(join(tmpdir(),'memoanchor-personal-'))
+  const path=join(tmp.path,'test.sqlite')
+  let db=new Store(path)
+  let api=createServer(new PersonalAgent(db,local.chain),{local})
+  t.after(async()=>{await api.close();db.close();tmp.remove();local.close()})
+  const s={owner:local.owner,agentId:'device'}
+  const first=request(api)
+  await first('POST /notes',{...s,note:{title:'偏好',body:'喜欢夜班火车'}})
+  const {operationId}=await first('POST /snapshots',s)
+  const {txHash}=await first('POST /dev/send',{...s,operationId})
+  await api.close()
+  db.close()
+  db=new Store(path)
+  api=createServer(new PersonalAgent(db,local.chain),{local})
+  const resumed=request(api)
+  assert.deepEqual(await resumed('GET /operation',{...s,operationId}),{operationId,txHash,status:'pending'})
+  await resumed('POST /confirm',{...s,operationId,txHash})
+  const offline=t.mock.method(local.chain,'check',async()=>{throw Error('offline')})
+  const draft=await resumed('POST /notes',{...s,note:{title:'住宿',body:'需要无烟房'}})
+  assert.equal(draft.head,null)
+  assert.equal(draft.snapshots[0].status,'unavailable')
+  assert.equal(draft.notes.length,2)
+  await resumed('POST /snapshots',s,503)
+  offline.mock.restore()
+  assert.equal((await resumed('POST /snapshots',s)).version,2)
 })

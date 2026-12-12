@@ -1,6 +1,6 @@
 import { zeroHash } from 'viem'
-import type { Action, Hex, Note, NoteInput, Scope, ToolReceipt } from '../../../packages/schema/index.ts'
-import { hashOf, merkle, nonce } from './hashing.ts'
+import type { Action, Hex, Note, NoteInput, Recall, Scope, ToolReceipt } from '../../../packages/schema/index.ts'
+import { hashOf, merkleTree, nonce } from './hashing.ts'
 import { conflict } from './errors.ts'
 
 export type Draft = { notes:Note[]; restoredFrom:number|null }
@@ -34,12 +34,27 @@ export function editNote(state:Workspace, edit:NoteInput) {
 
 // Each leaf commits to one note, including the outgoing graph edges.
 // Presentation order and the transaction hash are outside the committed data.
-export function rootOf(c:Content):Hex {
+export const noteLeaf=(salt:Hex,note:Note)=>hashOf('personal-note',[salt,note])
+function treeOf(c:Content) {
   const {owner,agentId,version,parentRoot,operationId,createdAt,restoredFrom,salt}=c
   const header={owner,agentId,version,parentRoot,operationId,createdAt,restoredFrom,salt,
     ...(c.binding ? {binding:c.binding} : {})}
   const ordered=[...c.notes].sort((a,b)=>a.id===b.id ? 0 : a.id<b.id ? -1 : 1)
-  return merkle([hashOf('personal-snapshot',header),...ordered.map(n=>hashOf('personal-note',[salt,n]))])
+  const tree=merkleTree([hashOf('personal-snapshot',header),...ordered.map(n=>noteLeaf(salt,n))])
+  return {tree,ordered}
+}
+export const rootOf=(c:Content)=>treeOf(c).tree.root
+
+export function proveHits(snapshot:Checkpoint,result:Recall) {
+  const {root,operationId,txHash,salt}=snapshot
+  const {tree,ordered}=treeOf(snapshot)
+  // The metadata header is leaf 0. Siblings disclose hashes, never other note bodies.
+  const positions=new Map(ordered.map((n,index)=>[n.id,index+1]))
+  for (const hit of result.hits) {
+    const leafIndex=positions.get(hit.note.id)!
+    hit.proof={root,operationId,txHash,salt,leafIndex,siblings:tree.path(leafIndex)}
+  }
+  return result
 }
 
 export function checkpoint(scope:Scope, state:Workspace) {

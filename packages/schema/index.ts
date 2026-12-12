@@ -21,7 +21,10 @@ export type Memory = Scope & {
   notes:Note[]; snapshots:Snapshot[]; actions:Action[]
   candidate?:{version:number;root:Hex;createdAt:string}
 }
-export type Recall = { mode:'text'|'model'; hits:{note:Note; version:number|null; reason:string}[] }
+export type NoteProof = {
+  root:Hex; operationId:Hex; txHash:Hex; salt:Hex; leafIndex:number; siblings:Hex[]
+}
+export type Recall = { mode:'text'|'model'; hits:{note:Note; version:number|null; reason:string; proof?:NoteProof}[] }
 export type ToolReceipt = Scope & Omit<Action,'status'|'source'> & {
   source:'agent'|'reported'; inputHash:Hex; outputHash:Hex; salt:Hex
 }
@@ -41,13 +44,13 @@ export type Routes = {
   'GET /health': [undefined, Health]
   'GET /identity': [{owner:string}, Identity]
   'GET /memory': [Scope & {version?:number}, Memory]
-  'GET /recall': [Scope & {q:string; version?:number}, Recall]
+  'GET /recall': [Scope & {q:string; version?:number; includeProof?:boolean}, Recall]
   'POST /auth/challenge': [Scope, { nonce:Hex; message:string; expiresAt:string }]
   'POST /auth/verify': [Scope & { nonce:Hex; signature:Hex }, Login]
-  'POST /agent/run': [Scope & { q:string }, { recall:Recall; action:Action }]
+  'POST /agent/run': [Scope & { q:string; includeProof?:boolean }, { recall:Recall; action:Action }]
   'POST /notes': [Scope & {note:NoteInput}, Memory]
   'POST /snapshots': [Scope, Prepared]
-  'POST /verify': [Scope & {version:number; notes?:Note[]}, Verification]
+  'POST /verify': [Scope & {version:number; notes?:Note[]; proof?:NoteProof}, Verification]
   'POST /rollback': [Scope & {version:number}, Memory]
   'POST /actions': [Scope & {tool:string; summary:string; input:unknown; output:unknown}, Action]
   'POST /actions/anchor': [Scope & {id:Hex}, Prepared]

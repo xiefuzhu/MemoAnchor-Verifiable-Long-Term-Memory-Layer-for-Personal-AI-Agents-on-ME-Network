@@ -5,7 +5,7 @@ import type { Commitment, Registry } from './chain.ts'
 import { Problem, conflict, unavailable } from './errors.ts'
 import { canonical } from './hashing.ts'
 import { bundle } from './input.ts'
-import { actionView, checkpoint, digestOf, editNote, keyOf, markdown, record, rootOf, working,
+import { actionView, checkpoint, digestOf, editNote, keyOf, markdown, proveHits, record, rootOf, working,
   type Candidate, type Checkpoint, type Workspace } from './memory.ts'
 import { actionCommitment, headOf, requireProof, verifyReceipt, verifyVersion } from './proofs.ts'
 import { recall, type Model } from './recall.ts'
@@ -44,16 +44,17 @@ export class PersonalAgent {
     const selected=version ? versionAt(state,version) : state.versions.at(-1)
     const draft=version ? undefined : state.work
     const head=await headOf(this.chain,scope)
+    const actions=Promise.all(state.actions.map(a=>head===null && a.txHash
+      ? actionView(a,'unavailable') : verifyReceipt(this.chain,scope,a)))
     const snapshots=await Promise.all(state.versions.map(async (item,index)=>{
       const {version,root,parentRoot,txHash,createdAt,restoredFrom}=item
       const proof=await verifyVersion(this.chain,scope,item,head)
       const status=version===index+1 ? proof.status : 'mismatch' as const
       return {version,root,parentRoot,txHash,createdAt,restoredFrom,noteCount:item.notes.length,status}
     }))
-    const actions=await Promise.all(state.actions.map(a=>verifyReceipt(this.chain,scope,a)))
     const result:Memory={owner:scope.owner,agentId:scope.agentId,head,version:selected?.version??0,
       dirty:!!draft,restoredFrom:(draft??selected)?.restoredFrom??null,
-      notes:draft?.notes??selected?.notes??[],snapshots:snapshots.reverse(),actions:actions.reverse()}
+      notes:draft?.notes??selected?.notes??[],snapshots:snapshots.reverse(),actions:(await actions).reverse()}
     if (draft && state.candidate) {
       const {version,root,createdAt}=checkpoint(scope,state)
       result.candidate={version,root,createdAt}
@@ -67,19 +68,24 @@ export class PersonalAgent {
   }
 
   // Never silently substitute an out-of-date local copy for the live agent.
-  async context(scope:Scope,version?:number) {
+  async context(scope:Scope,version?:number,localEdit=false) {
     const state=this.store.read(scope)
     const item=version ? versionAt(state,version) : state.versions.at(-1)
     const head=await headOf(this.chain,scope)
-    if (head===null) unavailable()
-    if (item) requireProof((await verifyVersion(this.chain,scope,item,head)).status)
-    if (!version && head!==state.versions.length) conflict('STALE_VERSION','Import the latest signed history first.')
+    if (head===null && !localEdit) unavailable()
+    if (item) {
+      if (item.version!==(version??state.versions.length))
+        conflict('PROOF_MISMATCH','The local timeline does not match this version.')
+      const proof=await verifyVersion(this.chain,scope,item,head)
+      if (!localEdit || proof.status!=='unavailable') requireProof(proof.status)
+    }
+    if (!version && head!==null && head!==state.versions.length) conflict('STALE_VERSION','Import the latest signed history first.')
     if (!version && state.candidate) checkpoint(scope,state)
     return {state,item,notes:version ? item!.notes : working(state)}
   }
 
   async edit(scope:Scope,note:NoteInput) {
-    const {state}=await this.context(scope)
+    const {state}=await this.context(scope,undefined,true)
     this.store.update(scope,now=>{ unchanged(state,now); editNote(now,note) })
     return this.memory(scope)
   }
@@ -94,9 +100,12 @@ export class PersonalAgent {
     return this.memory(scope)
   }
 
-  async recall(scope:Scope,q:string,version?:number) {
+  async recall(scope:Scope,q:string,version?:number,includeProof=false) {
     const {state,item,notes}=await this.context(scope,version)
-    return recall(notes,version??(state.work ? null : item?.version??null),q,this.model)
+    const snapshot=version || !state.work ? item : undefined
+    if (includeProof && !snapshot) conflict('SNAPSHOT_REQUIRED','Select a signed version to include note proofs.')
+    const result=await recall(notes,snapshot?.version??null,q,this.model)
+    return includeProof ? proveHits(snapshot!,result) : result
   }
 
   async exportNotes(scope:Scope) {
@@ -111,10 +120,14 @@ export class PersonalAgent {
     return this.store.update(scope,now=>{ unchanged(state,now); return checkpoint(scope,now) })
   }
 
-  async run(scope:Scope,q:string) {
+  async run(scope:Scope,q:string,includeProof=false) {
     const source=await this.source(scope)
-    const result=await recall(source.notes,'txHash' in source ? source.version : null,q,this.model)
-    const event=record(scope,source,'agent','memory.recall','Recall · '+result.hits.length+' hit(s)',{q},result)
+    const signed='txHash' in source ? source as Checkpoint : undefined
+    if (includeProof && !signed) conflict('SNAPSHOT_REQUIRED','Sign this memory before sharing a proof.')
+    const result=await recall(source.notes,signed?.version??null,q,this.model)
+    if (includeProof) proveHits(signed!,result)
+    const tool=includeProof ? 'memory.prove' : 'memory.recall'
+    const event=record(scope,source,'agent',tool,'Recall · '+result.hits.length+' hit(s)',includeProof?{q,includeProof}:{q},result)
     this.store.update(scope,state=>state.actions.push(event))
     return {recall:result,action:actionView(event,'local')}
   }
