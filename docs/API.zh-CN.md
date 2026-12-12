@@ -44,16 +44,16 @@ npm run dev
 | `POST /notes` | S + `note:{title,body,id?,tags?,links?}` | `Memory`。省略 ID 新增，传现有 ID 更新。省略标签或关联保留原值，空数组清空 |
 | `GET /recall` | S + `q, version?, includeProof?` | `{mode,hits:[{note,version,reason}]}`，只读 |
 | `POST /agent/run` | S + `q, includeProof?` | 执行 `memory.recall` 或 `memory.prove`，返回 `{recall,action}` |
-| `GET /notes/export` | S | `{index,pages:[{id,markdown}]}`，对应 `MEMORY.md` 与 `notes/<id>.md` |
+| `GET /notes/export` | S | `{index,pages:[{id,markdown}]}`，对应 `MEMORY.md` 与 `notes/<id>.md`，含正向和反向关联 |
 | `POST /snapshots` | S | `Prepared`，无变化时返回 `409 UNCHANGED` |
 | `POST /verify` | S + `version, notes?, proof?` | `{status,version,root,computedRoot,head}`。省略笔记时检查该版存档 |
 | `POST /rollback` | S + `version` | 校验历史版本，恢复为工作副本，返回 `Memory` |
 
 笔记含 `id,title,body,tags,links,updatedAt`。`links` 指向同一工作区中的笔记 ID。核验时提交该版的完整笔记数组，保留原始空白、时间、标签和关联顺序。笔记展示顺序不影响 Merkle Root。
 
-`head` 是链上最高版本，无法读取时为 `null`。`version` 是选中版本或草稿基于的版本，新工作区为 0。`dirty=true` 表示本地有修改，命中草稿时 `hits[].version=null`。停止编辑默认 30 秒后自动形成 `candidate:{version,root,createdAt}`。手动存证或 Agent 执行会提前固定候选根。候选没有交易哈希，不能显示为已上链。签名期间继续编辑，确认只提交签名对应的版本，后续修改保留为草稿。
+`head` 是链上最高版本，无法读取时为 `null`。`version` 是选中版本或草稿基于的版本，新工作区为 0。`dirty=true` 表示本地有修改，命中草稿时 `hits[].version=null`。停止编辑默认 30 秒后自动整理本机检索索引，并形成 `candidate:{version,root,createdAt}`。手动存证或 Agent 执行会提前固定候选根。候选没有交易哈希，不能显示为已上链。签名期间继续编辑，确认只提交签名对应的版本，后续修改保留为草稿。
 
-`recall=text` 使用本地分词，`model` 只将问题、笔记标题、标签、ID 和关联发送给配置的模型，正文在本地按命中 ID 取回。模型失败返回 `502 MODEL_UNAVAILABLE`，无匹配则正常返回 `hits:[]`。真实查询可能含敏感内容，建议优先通过 POST 调用并避免记录请求体。
+`recall=text` 在本机对标题、标签和正文分词，使用稀疏 TF-IDF 向量排序。索引按记忆根复用，保存在内存中。`model` 只发送问题、笔记标题、标签、ID、关联及各笔记匹配到的提问词，正文按命中 ID 在本机取回。模型失败返回 `502 MODEL_UNAVAILABLE`，无匹配则正常返回 `hits:[]`。真实查询可能含敏感内容，建议优先通过 POST 调用并避免记录请求体。
 
 ### 只核验一条笔记
 
@@ -88,11 +88,13 @@ npm run dev
 | `POST /auth/challenge` | S | `{nonce,message,expiresAt}`，五分钟一次性挑战 |
 | `POST /auth/verify` | S + `nonce,signature` | `{owner,agentId,token,expiresAt,identity}` |
 | `POST /backup` | S + `password` | `Backup`，scrypt + AES-256-GCM，导出已签名快照和已签名回执 |
-| `POST /import` | S + `password,backup` | `Memory`，验证所有权、网络、版本连续性、最新根和回执后写入 |
+| `POST /import` | S + `password,backup,onConflict?` | `Memory`，验证所有权、网络、版本连续性、最新根和回执后写入 |
 
 ME 模式公开 `/health`、`/identity`、两个登录接口，以及仅核验自带材料的 `/receipts/verify` 和附带 `proof` 的 `/verify`。整版核验依然需要登录。让钱包对 `message` 的原始 UTF-8 字节做 EIP-191 `personal_sign`，提交 65 字节的十六进制签名。其余接口携带 `Authorization: Bearer <token>`，有效期 8 小时，限该地址和 Agent，服务重启后重新登录。不要提交私钥或助记词。
 
 `linked` 表示从 ME Hub 查到主账户 `main` 或子账户 `sub` 关联，`unlinked` 表示未关联，`unavailable` 表示服务不可查。首次以已关联地址登录后，本地保存绑定摘要，后续快照将其纳入根。已有绑定的工作区需要匹配的 ME ID。未绑定的钱包可使用地址登录，只显示钱包已验证。关联查询不会发起 ME ID 注册或子账户绑定交易。
+
+导入更新的历史时，另一设备新增或修改的笔记写入已确认版本，本机未冲突的编辑保留在草稿。两端改了同一条笔记、关联目标被另一端移除或本机正在回滚时，首次导入返回 `409 UNSAVED_CHANGES` 并保留原状。此时再指定 `onConflict:"local"` 或 `"backup"` 解决冲突。遇到缺失的关联目标时，`local` 保留本机的目标笔记，`backup` 去掉失效的关联。未冲突的本机修改仍保留，新的草稿需要重新签名。不要默认替用户选择。
 
 ### 状态和异常
 

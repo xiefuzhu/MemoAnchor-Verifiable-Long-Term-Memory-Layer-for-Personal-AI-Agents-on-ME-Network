@@ -1316,6 +1316,14 @@
                   },
                   "backup": {
                     "$ref": "#/components/schemas/Backup"
+                  },
+                  "onConflict": {
+                    "type": "string",
+                    "enum": [
+                      "local",
+                      "backup"
+                    ],
+                    "description": "仅在 UNSAVED_CHANGES 后明确选择冲突笔记来源。默认自动保留无冲突的离线草稿。"
                   }
                 }
               }

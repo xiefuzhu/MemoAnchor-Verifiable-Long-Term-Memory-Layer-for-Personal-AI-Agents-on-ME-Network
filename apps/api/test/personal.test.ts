@@ -10,6 +10,7 @@ import type { Hex, Prepared, Routes } from '../../../packages/schema/index.ts'
 import { startLocalChain } from '../scripts/local-chain.ts'
 import { PersonalAgent } from '../src/agent.ts'
 import { toMe } from '../src/identity.ts'
+import { editNote, rebaseDraft } from '../src/memory.ts'
 import { createServer } from '../src/server.ts'
 import { Store } from '../src/store.ts'
 
@@ -105,6 +106,7 @@ test('personal memory: edit in flight, detect tampering, audit, recover on a cle
   assert.equal(imported.actions[0].status,'verified')
   assert.deepEqual(imported.notes,edited.notes)
   assert.ok((await other('GET /notes/export',s)).pages[1].markdown.includes(first.notes[0].id))
+  await other('POST /notes',{...s,note:{title:'住宿',body:'无烟房'}})
   const restored=await call('POST /rollback',{...s,version:1})
   assert.equal(restored.head,2)
   assert.deepEqual(restored.notes,historical.notes)
@@ -114,7 +116,33 @@ test('personal memory: edit in flight, detect tampering, audit, recover on a cle
   await other('POST /import',{...s,password,backup},409)
   await other('POST /agent/run',{...s,q:'交通'},409)
   assert.equal((await call('GET /recall',{...s,q:'隐私',version:2})).hits.length,1)
-  db.update(s,state=>{state.versions[2].notes[0].body='corrupted'})
+  const recent=await call('POST /backup',{...s,password})
+  const disconnected=second.read(s)
+  const signed=db.read(s).versions
+  // The other device rolled back to v1, removing the target of a new v2 link.
+  editNote(disconnected,{...disconnected.work!.notes[2],links:[edited.notes[1].id]})
+  assert.throws(()=>rebaseDraft(s,structuredClone(disconnected),signed),{code:'UNSAVED_CHANGES'})
+  for (const choice of ['local','backup'] as const) {
+    const copy=structuredClone(disconnected)
+    rebaseDraft(s,copy,signed,choice)
+    const notes=copy.work!.notes
+    assert.equal(notes.some(n=>n.id===edited.notes[1].id),choice==='local')
+    assert.equal(notes.find(n=>n.title==='住宿')!.links.length,choice==='local'?1:0)
+  }
+  const merged=await other('POST /import',{...s,password,backup:recent})
+  assert.equal(merged.version,3)
+  assert.equal(merged.dirty,true)
+  assert.deepEqual(merged.notes.map(n=>n.title),['出行','住宿'])
+  const edit={title:'出行',id:first.notes[0].id}
+  await other('POST /notes',{...s,note:{...edit,body:'公交'}})
+  await call('POST /notes',{...s,note:{...edit,body:'地铁'}})
+  await sign(await call('POST /snapshots',s))
+  const latest=await call('POST /backup',{...s,password})
+  await other('POST /import',{...s,password,backup:latest},409)
+  assert.equal((await other('GET /memory',s)).notes[0].body,'公交')
+  const resolved=await other('POST /import',{...s,password,backup:latest,onConflict:'backup'})
+  assert.deepEqual(resolved.notes.map(n=>n.body),['地铁','无烟房'])
+  db.update(s,state=>{state.versions[3].notes[0].body='corrupted'})
   assert.equal((await call('GET /memory',s)).snapshots[0].status,'mismatch')
   await call('POST /agent/run',{...s,q:'交通'},409)
 })

@@ -58,7 +58,7 @@ export type Routes = {
   'GET /actions/receipt': [Scope & {id:Hex}, ToolReceipt]
   'POST /receipts/verify': [Scope & {receipt:ToolReceipt;input?:unknown;output?:unknown}, Action]
   'POST /backup': [Scope & {password:string}, Backup]
-  'POST /import': [Scope & {password:string; backup:Backup}, Memory]
+  'POST /import': [Scope & {password:string; backup:Backup; onConflict?:'local'|'backup'}, Memory]
   'GET /operation': [Op, Prepared|Confirmation]
   'GET /notes/export': [Scope, { index:string; pages:{id:string; markdown:string}[] }]
   'POST /dev/send': [Op, {txHash:Hex}]

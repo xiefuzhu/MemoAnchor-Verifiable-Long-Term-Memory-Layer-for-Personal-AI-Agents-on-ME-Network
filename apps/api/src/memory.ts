@@ -1,6 +1,6 @@
 import { zeroHash } from 'viem'
 import type { Action, Hex, Note, NoteInput, Recall, Scope, ToolReceipt } from '../../../packages/schema/index.ts'
-import { hashOf, merkleTree, nonce } from './hashing.ts'
+import { canonical, hashOf, merkleTree, nonce } from './hashing.ts'
 import { conflict } from './errors.ts'
 
 export type Draft = { notes:Note[]; restoredFrom:number|null }
@@ -30,6 +30,57 @@ export function editNote(state:Workspace, edit:NoteInput) {
   else notes.push(note)
   delete state.candidate
   state.work = {notes,restoredFrom:state.work?.restoredFrom ?? null}
+}
+
+// Carry edits made on a disconnected device onto a newer, already verified history.
+// Never merge fields inside a note or silently replace a pending rollback.
+export function rebaseDraft(scope:Scope,state:Workspace,versions:Checkpoint[],choice?:'local'|'backup') {
+  const draft=state.work
+  if (!draft) return
+  const base=state.versions.at(-1)
+  const incoming=versions.at(-1)!
+  if (base?.root===incoming.root) return
+  if (state.candidate) checkpoint(scope,state)
+  if (base && (base.root!==versions[base.version-1]?.root || rootOf(base)!==base.root))
+    conflict('PROOF_MISMATCH','The draft has no valid common base with this backup.')
+  delete state.candidate
+  if (draft.restoredFrom!==null) {
+    if (!choice) conflict('UNSAVED_CHANGES','Choose whether to keep the local rollback or the incoming history.')
+    if (choice==='backup') delete state.work
+    return
+  }
+  const original=new Map(base?.notes.map(n=>[n.id,n]))
+  const merged=new Map(incoming.notes.map(n=>[n.id,n]))
+  for (const local of draft.notes) {
+    const old=original.get(local.id)
+    const remote=merged.get(local.id)
+    if (canonical(old)===canonical(local) || canonical(remote)===canonical(local)) continue
+    if (canonical(old)!==canonical(remote)) {
+      if (!choice) conflict('UNSAVED_CHANGES','Both devices changed the same note. Choose local or backup.')
+      if (choice==='backup') continue
+    }
+    merged.set(local.id,local)
+  }
+  // A rollback on the other device may have removed a link target. In local mode
+  // Map iteration also visits restored targets, preserving their outgoing links.
+  const localById=new Map(draft.notes.map(n=>[n.id,n]))
+  for (const note of merged.values()) {
+    const missing=note.links.filter(id=>!merged.has(id))
+    if (!missing.length) continue
+    if (!choice) conflict('UNSAVED_CHANGES','A local edit refers to a note removed on the other device.')
+    if (choice==='backup') {
+      merged.set(note.id,{...note,links:note.links.filter(id=>merged.has(id))})
+      continue
+    }
+    for (const id of missing) {
+      const target=localById.get(id)
+      if (!target) conflict('UNKNOWN_LINK','Missing local link target.')
+      merged.set(id,target)
+    }
+  }
+  const notes=[...merged.values()]
+  if (canonical(notes)===canonical(incoming.notes)) delete state.work
+  else state.work={notes,restoredFrom:null}
 }
 
 // Each leaf commits to one note, including the outgoing graph edges.
@@ -92,9 +143,16 @@ export function actionView(event:ToolReceipt,status:Action['status']):Action {
 
 export function markdown(notes:Note[]) {
   const line=(s:string)=>s.replace(/\s+/gu,' ').trim()
+  const incoming=new Map<string,string[]>()
+  for (const note of notes) for (const id of note.links) {
+    const refs=incoming.get(id)??[]
+    refs.push(note.id)
+    incoming.set(id,refs)
+  }
   const list=notes.map(n=>'- ['+line(n.title).replace(/[[\]\\]/g,'\\$&')+'](notes/'+n.id+'.md) — '+n.tags.map(line).join(' · '))
   return { index:['# MEMORY.md','',...list,''].join('\n'), pages:notes.map(n=>({
     id:n.id,markdown:['# '+line(n.title),'',n.body,'',n.tags.map(t=>'#'+line(t)).join(' '),
-      ...n.links.map(id=>'['+id+']('+id+'.md)'),'',n.updatedAt,''].join('\n')
+      ...n.links.map(id=>'['+id+']('+id+'.md)'),
+      ...(incoming.get(n.id)??[]).map(id=>'← ['+id+']('+id+'.md)'),'',n.updatedAt,''].join('\n')
   })) }
 }

@@ -8,7 +8,7 @@ import { envelope } from './backup.ts'
 import { Problem } from './errors.ts'
 import { resolveIdentity, toEvm, type IdentityLookup } from './identity.ts'
 import * as input from './input.ts'
-import { checkpoint, keyOf } from './memory.ts'
+import { keyOf } from './memory.ts'
 import { verifyNote, verifyReceipt } from './proofs.ts'
 
 type Options={
@@ -30,7 +30,7 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
     const timer=setTimeout(()=>{
       timers.delete(key)
       try {
-        store.update(scope,state=>{if (state.work && !state.candidate) checkpoint(scope,state)})
+        agent.consolidate(scope)
       } catch {
         app.log.error('Could not save the idle snapshot.')
       }
@@ -108,7 +108,13 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
     return verifyReceipt(chain,data,data.receipt,data)
   })
   route('POST','/backup',input.scope.extend({password:input.password}),(s,d)=>agent.backup(s,d.password))
-  route('POST','/import',input.scope.extend({password:input.password,backup:envelope}),(s,d)=>agent.import(s,d.password,d.backup))
+  route('POST','/import',input.scope.extend({
+    password:input.password,backup:envelope,onConflict:z.enum(['local','backup']).optional()
+  }),async(s,d)=>{
+    const memory=await agent.import(s,d.password,d.backup,d.onConflict)
+    if (memory.dirty) schedule(s)
+    return memory
+  })
   route('GET','/operation',input.operation,(s,d)=>agent.operation(s,d.operationId))
   if (local) route('POST','/dev/send',input.operation,(s,d)=>{
     if (s.owner!==local.owner) throw new Problem(403,'DEMO_ONLY','Use the local demo owner.')

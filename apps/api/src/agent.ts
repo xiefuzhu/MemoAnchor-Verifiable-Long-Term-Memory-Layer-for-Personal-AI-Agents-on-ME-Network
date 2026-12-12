@@ -5,10 +5,10 @@ import type { Commitment, Registry } from './chain.ts'
 import { Problem, conflict, unavailable } from './errors.ts'
 import { canonical } from './hashing.ts'
 import { bundle } from './input.ts'
-import { actionView, checkpoint, digestOf, editNote, keyOf, markdown, proveHits, record, rootOf, working,
+import { actionView, checkpoint, digestOf, editNote, keyOf, markdown, proveHits, rebaseDraft, record, rootOf, working,
   type Candidate, type Checkpoint, type Workspace } from './memory.ts'
 import { actionCommitment, headOf, requireProof, verifyReceipt, verifyVersion } from './proofs.ts'
-import { recall, type Model } from './recall.ts'
+import { noteIndex, recall, type Model } from './recall.ts'
 import { Store, type Pending } from './store.ts'
 
 function versionAt(state:Workspace,version:number) {
@@ -33,10 +33,27 @@ export class PersonalAgent {
   chain:Registry
   model?:Model
 
+  private indexes=new Map<string,{root:Hex;search:ReturnType<typeof noteIndex>}>()
+
   constructor(store:Store,chain:Registry,model?:Model) {
     this.store=store
     this.chain=chain
     this.model=model
+  }
+
+  private index(scope:Scope,notes:Note[],root?:Hex) {
+    if (!root) return noteIndex(notes)
+    const key=keyOf(scope)
+    const cached=this.indexes.get(key)
+    if (cached?.root===root) return cached.search
+    const search=noteIndex(notes)
+    this.indexes.set(key,{root,search})
+    return search
+  }
+
+  consolidate(scope:Scope) {
+    const draft=this.store.update(scope,state=>state.work ? checkpoint(scope,state) : null)
+    if (draft) this.index(scope,draft.notes,draft.root)
   }
 
   async memory(scope:Scope,version?:number):Promise<Memory> {
@@ -104,7 +121,8 @@ export class PersonalAgent {
     const {state,item,notes}=await this.context(scope,version)
     const snapshot=version || !state.work ? item : undefined
     if (includeProof && !snapshot) conflict('SNAPSHOT_REQUIRED','Select a signed version to include note proofs.')
-    const result=await recall(notes,snapshot?.version??null,q,this.model)
+    const search=this.index(scope,notes,snapshot?.root??state.candidate?.root)
+    const result=await recall(notes,snapshot?.version??null,q,this.model,search)
     return includeProof ? proveHits(snapshot!,result) : result
   }
 
@@ -124,7 +142,8 @@ export class PersonalAgent {
     const source=await this.source(scope)
     const signed='txHash' in source ? source as Checkpoint : undefined
     if (includeProof && !signed) conflict('SNAPSHOT_REQUIRED','Sign this memory before sharing a proof.')
-    const result=await recall(source.notes,signed?.version??null,q,this.model)
+    const search=this.index(scope,source.notes,source.root)
+    const result=await recall(source.notes,signed?.version??null,q,this.model,search)
     if (includeProof) proveHits(signed!,result)
     const tool=includeProof ? 'memory.prove' : 'memory.recall'
     const event=record(scope,source,'agent',tool,'Recall · '+result.hits.length+' hit(s)',includeProof?{q,includeProof}:{q},result)
@@ -247,13 +266,13 @@ export class PersonalAgent {
     }
   }
 
-  async import(scope:Scope,password:string,backup:Backup) {
+  async import(scope:Scope,password:string,backup:Backup,choice?:'local'|'backup') {
     const data=bundle.parse(await openBackup(backup,password))
     if (keyOf(data)!==keyOf(scope) || data.chainId!==this.chain.target.chainId || data.registry!==this.chain.target.registry)
       conflict('SCOPE_MISMATCH','Backup belongs to another owner, agent or network.')
     await this.validateHistory(scope,data.versions,data.actions)
     this.store.update(scope,state=>{
-      if (state.work) conflict('UNSAVED_CHANGES','Save the local draft before importing.')
+      rebaseDraft(scope,state,data.versions,choice)
       const binding=data.versions.at(-1)?.binding
       if (binding && state.binding!==binding) conflict('BINDING_MISMATCH','Sign in with the linked ME ID before importing.')
       const imported=new Set(data.actions.map(a=>a.id))
