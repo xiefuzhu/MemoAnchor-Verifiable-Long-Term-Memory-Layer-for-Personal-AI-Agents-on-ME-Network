@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import type { Hex, Scope, Extraction, Receipt, Confirmation } from '../../../packages/schema/index.ts'
 import type { Anchored, Pending } from './memory.ts'
 import { Problem } from './errors.ts'
+import { hashOf } from './hashing.ts'
 
 const key = (scope: Scope) => JSON.stringify([scope.owner.toLowerCase(), scope.agentId])
 const parse = <T>(row: Record<string, unknown>) => JSON.parse(row.json as string) as T
@@ -35,7 +36,12 @@ export class Store {
   extraction(id: Hex): Extraction {
     const row = this.db.prepare('SELECT json FROM extractions WHERE id=?').get(id)
     if (!row) throw new Problem(404, 'NO_EXTRACTION', 'Extract this meeting first.')
-    return parse(row)
+    const obj = parse<Extraction>(row)
+    const { extractionId, ...evidence } = obj
+    if (extractionId !== id || hashOf('extraction', evidence) !== id) {
+      throw new Problem(409, 'EXTRACTION_CHANGED', 'The saved meeting or extraction changed. Extract the meeting again.')
+    }
+    return obj
   }
   versions(scope: Scope): Anchored[] {
     return this.db.prepare('SELECT json FROM versions WHERE scope=? ORDER BY version').all(key(scope)).map(parse<Anchored>)

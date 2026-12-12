@@ -11,6 +11,12 @@ The disposable mode starts a private loopback Anvil process, deploys the registr
 
 See [frontend handoff](../../fixtures/README.md) and [wire types](../../packages/schema/index.ts). The default browser origin is `http://localhost:5173` or `http://127.0.0.1:5173`. Override with `WEB_ORIGIN` if needed.
 
+## Keep a populated session running
+
+Use `npm run showcase` with the bundled sample, or `npm run showcase:offline` with a configured local model. Wait for the two URLs. The publisher is on port 8787 and the independent reader is on 8788 by default. Both use the same temporary EVM with different databases. Restarting discards the entire session.
+
+Read `GET /health` for `demoOwner`. Fetch `GET /history?owner=ADDRESS&agentId=release-partners` from the publisher to see three real local version transactions and a single receipt. Send the receipt to the reader with `POST /verify`. To create fresh previews, reuse the second meeting's extraction ID from v2 and request version 2 or 3. Use a new agent ID to repeat everything from scratch. `Ctrl+C` stops the services.
+
 ## Rehearse end to end
 
 | Command | Source | Execution |

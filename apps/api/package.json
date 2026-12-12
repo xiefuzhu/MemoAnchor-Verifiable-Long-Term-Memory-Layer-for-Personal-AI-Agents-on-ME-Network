@@ -10,6 +10,8 @@
     "dev": "node scripts/dev.ts",
     "dev:offline": "node scripts/offline.ts --serve",
     "demo:offline": "node scripts/offline.ts",
+    "showcase": "node scripts/demo.ts --keep-open",
+    "showcase:offline": "node scripts/offline.ts --keep-open",
     "start": "node src/start.ts",
     "typecheck": "tsc --noEmit",
     "contract:build": "node scripts/compile.ts",

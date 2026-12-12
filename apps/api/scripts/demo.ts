@@ -18,6 +18,8 @@ await rehearse(async (writer, reader) => {
   const report = {
     mode: 'local', engine, note: 'Temporary Anvil chain. No ME transaction was broadcast.',
     scope, network, versionTransactions: hashes, extractions: scenario.evidence,
+    versionRoots: (await scenario.call('GET /history', scope)).versions.map(v => v.root),
+    oldDigest: preview2.digest, approvedDigest: preview3.digest,
     old: preview2.draft, restored: preview3.draft, refusal, approvalTx: receipt.txHash,
     samplePassword: archive.password, result
   }
@@ -32,4 +34,4 @@ await rehearse(async (writer, reader) => {
   console.log('Refusal:', refusal.code, 'at block', refusal.blockNumber)
   console.log('Approved once:', receipt.txHash, 'Receipt:', result.status)
   console.log('Local artifacts:', output)
-})
+}, process.argv.includes('--keep-open'))

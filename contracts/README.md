@@ -10,7 +10,9 @@ Compile from `apps/api` using `npm ci` and `npm run contract:build`. The artifac
 
 Run `npm run me:simulate` with `ME_RPC_URL` and `ME_CHAIN_ID`. The command compiles a constructor that creates the same registry inside one `eth_call`. It appends three synthetic roots, checks the old root, records the rejection of a v2 approval after v3 and approves v3. It compares the simulated runtime with the pinned artifact.
 
-[Captured result for ME testnet block 5802384](evidence/me-testnet-call.json) records the exact block hash, bytecode hashes, decoded result and returned bytes. On an endpoint retaining that state, `npm run me:simulate -- 5802384` repeats the call. Otherwise run at the latest block. This evidence is a simulation only. It has no transaction hash, persistent address or signing wallet.
+[Captured result for ME testnet block 5802508](evidence/me-testnet-call.json) records the block hash, code and input hashes, decoded result and returned bytes. The [three roots and two digests](evidence/demo-values.json) came from the public fictional meetings processed by an offline Qwen model. The simulated caller is the helper contract. This is a test of version enforcement, with no persistent deployment, wallet signature or transaction hash.
+
+On an endpoint retaining that state, `npm run me:simulate -- 5802508` repeats the captured call. Otherwise run at the latest block. To simulate your own new synthetic run, run `npm run demo:offline` then `npm run me:simulate -- --from-model`. This sends only the public probe bytecode and the five commitments. Fresh salts and a new disposable wallet change the input hashes.
 
 ## Target an ME network
 
