@@ -1,0 +1,106 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { setTimeout as pause } from 'node:timers/promises'
+import { zeroAddress, zeroHash } from 'viem'
+import type { Candidate, Extraction, Meeting, Rule } from '../../../packages/schema/index.ts'
+import { createServer } from '../src/server.ts'
+import { Agent } from '../src/agent.ts'
+import { Store } from '../src/store.ts'
+import { startLocalChain } from '../scripts/local-chain.ts'
+import { hashOf } from '../src/hashing.ts'
+import { buildPreview, buildVersion } from '../src/memory.ts'
+import { completeSources } from '../src/sources.ts'
+import { referencesMatch } from '../src/extract.ts'
+import { renameFor } from '../src/disclosure.ts'
+
+const scope = { owner: zeroAddress, agentId: 'planning' }
+const lines = [
+  ['Wei','把“青瓦”改称“晴天”。'], ['Wei','把“白云”改称“蓝天”。'],
+  ['Lin','谁来把青 瓦送到青瓦路 12 号？'], ['Mo','我接。'],
+  ['Lin','交期是什么时候？'], ['Mo','周五前。跟踪号 ZX-591 仅限内部。'],
+  ['Mo','秘密洽谈地点为中庭。'], ['Wei','明天联合演示青瓦和白云。']
+].map(([speaker,text],i) => ({ speaker, text, id: 'u'+i, ...(i===6 ? {private:true} : {}) }))
+const meeting: Meeting = { meetingId:'board', title:'Launch', lines }
+const names: Candidate[] = [
+  {id:'publicName',from:'青瓦',to:'晴天',lineId:'u0',audiences:['partners']},
+  {id:'publicName',from:'白云',to:'蓝天',lineId:'u1',audiences:['partners']}
+]
+function sample() {
+  const data = { meeting, engine:'model' as const, candidates:names, actions:[
+    { lineId:'u3',text:'把青瓦送到青瓦路 12 号',owner:'Mo',due:'周五前' }
+  ], decisions:[{lineId:'u6',text:'改在中庭洽谈。'},{lineId:'u7',text:'联合演示青瓦和白云。'}] }
+  completeSources(data,meeting)
+  return { ...data, extractionId:hashOf('extraction',data) } as Extraction
+}
+test('name mappings, source turns and private fragments survive independent memory changes', () => {
+  const e=sample()
+  assert(referencesMatch(e,meeting))
+  assert.deepEqual(e.actions[0].sourceLineIds,['u2','u3','u5'])
+  assert(!referencesMatch({...e,actions:[{...e.actions[0],sourceLineIds:['nonexistent']}]},meeting))
+  const change={kind:'save' as const,adopt:['publicName' as const],remove:[],extractionId:e.extractionId}
+  const first={...buildVersion({...scope,parent:0,change},[],e),txHash:zeroHash}
+  const req={...scope,extractionId:e.extractionId,version:1,audience:'partners'}
+  const {preview}=buildPreview(req,first,e)
+  assert.equal(first.rules.length,2)
+  assert.match(preview.internal.body,/中庭/)
+  assert.match(JSON.stringify(preview.internal),/ZX-591/)
+  assert.match(preview.draft.body,/晴天和蓝天/)
+  assert.match(preview.draft.body,/晴天送到青瓦路 12 号/)
+  assert.doesNotMatch(JSON.stringify(preview.draft),/中庭|ZX-591|青 瓦|白云/)
+  assert.deepEqual(preview.draft.citations.map(c=>c.lineId),['u2','u3','u5','u7'])
+  assert.equal(preview.draft.citations[2].quote,'周五前。')
+  assert.match(preview.draft.citations[0].quote,/晴天送到青瓦路/)
+  assert.match(buildPreview({...req,audience:'staff'},first,e).preview.draft.body,/青瓦和白云/)
+  const edited=buildPreview({...req,edit:{body:'青瓦 zx-591',citationIds:['u5','u6']}},first,e)
+  assert.doesNotMatch(JSON.stringify(edited.pending.publication),/zx-591|中庭/i)
+  assert.deepEqual(edited.preview.disclosure?.missingCitationIds,['u2','u3','u6','u7'])
+  const second={...buildVersion({...scope,parent:1,change:{...change,adopt:[],remove:['publicName'],nameFrom:'白云'}},[first],e),txHash:zeroHash}
+  assert.equal(second.rules.length,1)
+  const third=buildVersion({...scope,parent:2,change:{kind:'restore',ruleId:'publicName',nameFrom:'白云',sourceVersion:1}},[first,second],null)
+  assert.deepEqual(third.rules,first.rules)
+})
+test('aliases are literal and simultaneous, respecting words, addresses and longer products', () => {
+  const rename=renameFor([['Oak','Pine'],['Pine','Ash'],['Oak+','Pear']].map(([from,to]) =>
+    ({id:'publicName',lineId:'u0',meetingId:'m',source:lines[0],from,to} as Rule)))
+  assert.equal(rename('Oak, OAK+, Pine, Oakwood, 13 Oak Street.'),'Pine, Pear, Ash, Oakwood, 13 Oak Street.')
+})
+test('the same job can be reattached and retried after an upstream timeout without double inference', async t => {
+  const local=await startLocalChain()
+  const store=new Store(':memory:')
+  const model={name:'controlled',baseURL:'http://127.0.0.1:1/v1',timeoutMs:30}
+  const app=createServer({agent:new Agent(store,local.chain),local,model})
+  t.after(async()=>{await app.close();store.close();local.close()})
+  let requests=0
+  t.mock.method(globalThis,'fetch', async (_url:string,init:RequestInit) => {
+    requests++
+    if(requests<=2) {
+      await pause(200,undefined,{signal:init.signal!})
+    }
+    const content=JSON.stringify({decisions:[],actions:[],candidates:[]})
+    return Response.json({choices:[{message:{content}}]})
+  })
+  const payload={meeting,engine:'model'}
+  const sync=await app.inject({method:'POST',url:'/extract',payload})
+  assert.equal(sync.statusCode,504)
+  assert.equal(sync.json().code,'MODEL_TIMEOUT')
+  const submit=()=>app.inject({method:'POST',url:'/extract/jobs',payload})
+  const job=await submit()
+  const {jobId}=job.json()
+  assert.equal(job.statusCode,202)
+  assert.equal((await submit()).json().jobId,jobId)
+  async function result() {
+    for(let i=0;i<60;i++) {
+      const res=await app.inject('/extract/jobs?jobId='+jobId)
+      if(res.json().status!=='running')return res.json()
+      await pause(5)
+    }
+    assert.fail('job never settled')
+  }
+  assert.equal((await result()).error.code,'MODEL_TIMEOUT')
+  await app.inject({method:'POST',url:'/extract/jobs/retry',payload:{jobId}})
+  const success=await result()
+  assert.equal(success.status,'succeeded')
+  assert.deepEqual(store.extraction(success.extractionId).meeting,meeting)
+  assert.equal((await submit()).json().extractionId,success.extractionId)
+  assert.equal(requests,3)
+})

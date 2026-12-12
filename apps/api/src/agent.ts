@@ -4,6 +4,7 @@ import type {
 } from '../../../packages/schema/index.ts'
 import { type Commitment, Registry } from './chain.ts'
 import { Problem, conflict } from './errors.ts'
+import { disclosureFor } from './disclosure.ts'
 import { approvalDigest, buildPreview, buildVersion, publicVersion, reconstructRoot, savedPreview, type Pending } from './memory.ts'
 import { Store } from './store.ts'
 
@@ -18,6 +19,18 @@ export class Agent {
   constructor(store: Store, chain: Registry) {
     this.store = store
     this.chain = chain
+  }
+
+  // Old staged copies can predate filtering. Never rewrite an already hashed
+  // publication. Ask for a fresh preview only when the old content is affected.
+  private checkLegacyDraft(pending: Pending) {
+    if (pending.action !== 'approval' || pending.data.disclosure) return
+    const { draft, extractionId } = pending.data.publication
+    const policy = disclosureFor(this.store.extraction(extractionId))
+    if (policy.clean(draft.body) !== draft.body || draft.citations.some(c =>
+      policy.filteredLineIds.includes(c.lineId) || policy.clean(c.quote) !== c.quote)) {
+      conflict('PREVIEW_OUTDATED', 'Rebuild this preview to exclude restricted material.')
+    }
   }
 
   async history(scope: Scope): Promise<History> {
@@ -78,6 +91,7 @@ export class Agent {
     const { pending, confirmed } = this.store.operation(req, req.operationId)
     if (pending.action !== 'approval') conflict('NOT_PREVIEW', 'Choose a public preview.')
     if (confirmed) conflict('OPERATION_USED', 'This preview is already approved.')
+    this.checkLegacyDraft(pending)
     const { publication: p, digest, salt } = pending.data
     if (approvalDigest(p, salt) !== digest) conflict('PREVIEW_MISMATCH', 'Rebuild this preview.')
     const tx = await this.chain.preflight(commitment(pending))
@@ -91,6 +105,7 @@ export class Agent {
   async localTransaction(req: ApprovalRequest) {
     const { pending, confirmed } = this.store.operation(req, req.operationId)
     if (confirmed) conflict('OPERATION_USED', 'Read the existing confirmation.')
+    this.checkLegacyDraft(pending)
     return this.chain.preflight(commitment(pending))
   }
 
@@ -103,6 +118,7 @@ export class Agent {
       if (known !== txHash) conflict('TX_MISMATCH', 'This operation was confirmed by another transaction.')
       return confirmed
     }
+    this.checkLegacyDraft(pending)
     const evidence = await chain.confirm(commitment(pending), txHash)
     if (!evidence) return { status: 'pending', operationId, txHash }
     if (pending.action === 'version') {

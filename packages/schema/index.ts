@@ -1,22 +1,29 @@
 /** Browser-safe wire types. No runtime imports or wallet secrets. */
 export type Hex = `0x${string}`
 export type Scope = { owner: Hex; agentId: string }
-export type Line = { id: string; speaker: string; text: string }
+export type Line = { id: string; speaker: string; text: string; private?: boolean }
 export type Meeting = { meetingId: string; title: string; lines: Line[] }
 export type RuleId = 'publicName' | 'review' | 'groupByOwner'
-export type Candidate = { lineId: string } & (
+export type Candidate = { lineId: string; audiences?: string[] } & (
   | { id: 'publicName'; from: string; to: string }
   | { id: 'review' | 'groupByOwner' }
 )
 export type Rule = Candidate & { meetingId: string; source: Line; audiences?: string[] }
-export type Decision = { text: string; lineId: string }
+export type Decision = { text: string; lineId: string; sourceLineIds?: string[] }
 export type Action = Decision & { owner: string | null; due: string | null }
-export type Findings = { decisions: Decision[]; actions: Action[]; candidates: Candidate[] }
+/** A verbatim confidential clause and its sensitive tokens, kept on the authoring side. */
+export type Restriction = { lineId: string; text: string; terms?: string[] }
+export type Findings = { decisions: Decision[]; actions: Action[]; candidates: Candidate[]; restrictions?: Restriction[] }
 export type ExtractRequest = { meeting: Meeting; engine: 'model' | 'fixture' }
 export type Extraction = Findings & ExtractRequest & { extractionId: Hex }
+export type ExtractionJob = { jobId: Hex; startedAt: string; timeoutMs: number } & (
+  | { status: 'running' }
+  | { status: 'succeeded'; extractionId: Hex; finishedAt: string }
+  | { status: 'failed'; error: ApiError; finishedAt: string }
+)
 export type Revision = { kind: 'save' | 'replay'; extractionId: Hex; adopt: RuleId[]; remove: RuleId[]
-    audiences?: Partial<Record<RuleId, string[]>> }
-  | { kind: 'restore'; ruleId: RuleId; sourceVersion: number }
+    audiences?: Partial<Record<RuleId, string[]>>; nameFrom?: string }
+  | { kind: 'restore'; ruleId: RuleId; sourceVersion: number; nameFrom?: string }
 export type VersionRequest = Scope & { parent: number; change: Revision }
 export type Version = {
   version: number; root: Hex; txHash: Hex; rules: Rule[]; change: Revision
@@ -33,7 +40,11 @@ export type PreviewRequest = Scope & { extractionId: Hex; version: number; audie
 export type Publication = Omit<PreviewRequest, 'edit'> & {
   root: Hex; operationId: Hex; draft: Draft
 }
-export type Preview = Publication & { internal: Draft; digest: Hex; applied: RuleId[] }
+/** Editorial context. Never part of the delivered publication or signed receipt. */
+export type Disclosure = {
+  filteredLineIds: string[]; missingCitationIds: string[]; bodyEdited: boolean; bodyFiltered: boolean
+}
+export type Preview = Publication & { internal: Draft; digest: Hex; applied: RuleId[]; disclosure?: Disclosure }
 export type ApprovalRequest = Scope & { operationId: Hex }
 export type ApprovalDraft = Prepared & { digest: Hex; salt: Hex }
 export type ConfirmRequest = ApprovalRequest & { txHash: Hex }
@@ -86,6 +97,9 @@ export type Routes = {
   'GET /operation': [ApprovalRequest, SavedOperation]
   'GET /receipt': [ApprovalRequest, Receipt]
   'POST /extract': [ExtractRequest, Extraction]
+  'POST /extract/jobs': [ExtractRequest, ExtractionJob]
+  'GET /extract/jobs': [{ jobId: Hex }, ExtractionJob]
+  'POST /extract/jobs/retry': [{ jobId: Hex }, ExtractionJob]
   'POST /versions': [VersionRequest, VersionDraft]
   'POST /backup': [BackupRequest, Backup]
   'POST /verify': [VerifyRequest, Verification]

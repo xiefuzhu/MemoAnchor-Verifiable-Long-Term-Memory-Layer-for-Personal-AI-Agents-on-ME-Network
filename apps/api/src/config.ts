@@ -5,6 +5,15 @@ import { getAddress, type Address } from 'viem'
 const envFile = process.env.MEMO_ENV || fileURLToPath(new URL('../.env', import.meta.url))
 if (existsSync(envFile)) process.loadEnvFile(envFile)
 export const env = process.env
+export function configuredModel() {
+  if (!env.MODEL_BASE_URL || !env.MODEL_NAME) return undefined
+  const timeoutMs = env.MODEL_TIMEOUT_MS ? Number(env.MODEL_TIMEOUT_MS) : undefined
+  if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)) {
+    throw Error('MODEL_TIMEOUT_MS must be a positive timer duration in milliseconds.')
+  }
+  return { baseURL: env.MODEL_BASE_URL, name: env.MODEL_NAME, key: env.MODEL_API_KEY,
+    llama: env.MODEL_FORMAT === 'llama', timeoutMs }
+}
 export const dataDir = fileURLToPath(new URL('../.local/', import.meta.url))
 mkdirSync(dataDir, { recursive: true })
 

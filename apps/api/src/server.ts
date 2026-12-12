@@ -6,6 +6,7 @@ import { verifyReceipt, verifyReceiptInput } from './receipt.ts'
 import { exportBackup, verifyBackup, verifyBackupInput } from './backup.ts'
 import { Problem } from './errors.ts'
 import { extractMeeting, type Model } from './extract.ts'
+import { extractionJobs } from './jobs.ts'
 import { lookupIdentity } from './identity.ts'
 import * as input from './input.ts'
 import type { Health, Hex, Tx } from '../../../packages/schema/index.ts'
@@ -67,6 +68,17 @@ export function createServer(options: ServerOptions) {
     return verifyBackup(agent, verifyBackupInput.parse(req.body), readOnly)
   })
   if (!readOnly) {
+    const jobs = extractionJobs(agent.store, model)
+    app.addHook('onClose', async () => jobs.stop())
+    app.post('/extract/jobs', async (req, reply) => {
+      const job = jobs.submit(input.extract.parse(req.body))
+      return reply.code(job.status === 'running' ? 202 : 200).send(job)
+    })
+    app.get('/extract/jobs', async req => jobs.get(input.jobRef.parse(req.query).jobId))
+    app.post('/extract/jobs/retry', async (req, reply) => {
+      const job = jobs.retry(input.jobRef.parse(req.body).jobId)
+      return reply.code(job.status === 'running' ? 202 : 200).send(job)
+    })
     app.post('/backup', async req => exportBackup(agent, input.backupRequest.parse(req.body)))
     app.post('/extract', async req => agent.store.saveExtraction(await extractMeeting(input.extract.parse(req.body), model)))
     app.post('/versions', async req => agent.version(input.versionRequest.parse(req.body)))

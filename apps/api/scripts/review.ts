@@ -100,7 +100,7 @@ try {
   }
   const previous = summary.oldPreview
   const fixed = summary.restoredPreview
-  const { applied: oldRules, internal: oldInternal, digest: oldDigest, ...oldCopy } = previous
+  const { applied: oldRules, internal: oldInternal, disclosure: oldNotes, digest: oldDigest, ...oldCopy } = previous
   assert.equal(approvalDigest(oldCopy, summary.oldSalt), oldDigest)
   assert.deepEqual(previous.internal, fixed.internal)
   assert.match(previous.draft.body, /Northstar/i)
@@ -119,7 +119,7 @@ try {
   console.log('v2    REJECTED      StaleVersion(2, 3), eth_call, no broadcast')
   const receipt: Receipt = load('receipt')
   assert.equal(receipt.txHash, summary.approvalTransaction)
-  const { internal, applied, digest, ...publication } = fixed
+  const { internal, applied, disclosure, digest, ...publication } = fixed
   assert.deepEqual(receipt.approved, publication)
   assert.equal(receipt.digest, digest)
   assert.doesNotMatch(JSON.stringify(receipt), /northstar/i)
