@@ -76,7 +76,7 @@ test('the same job can be reattached and retried after an upstream timeout witho
     if(requests<=2) {
       await pause(200,undefined,{signal:init.signal!})
     }
-    const content=JSON.stringify({decisions:[],actions:[],candidates:[]})
+    const content=JSON.stringify({decisions:[],actions:[]})
     return Response.json({choices:[{message:{content}}]})
   })
   const payload={meeting,engine:'model'}
@@ -101,6 +101,7 @@ test('the same job can be reattached and retried after an upstream timeout witho
   const success=await result()
   assert.equal(success.status,'succeeded')
   assert.deepEqual(store.extraction(success.extractionId).meeting,meeting)
+  assert.deepEqual(store.extraction(success.extractionId).candidates,[])
   assert.equal((await submit()).json().extractionId,success.extractionId)
   assert.equal(requests,3)
 })

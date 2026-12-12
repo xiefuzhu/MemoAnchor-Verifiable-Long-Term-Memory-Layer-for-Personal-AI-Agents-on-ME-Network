@@ -36,7 +36,7 @@ export const findings = z.object({
   candidates: z.array(z.discriminatedUnion('id', [
     candidate.extend({ id: z.literal('publicName'), from: id, to: id }),
     candidate.extend({ id: z.enum(['review', 'groupByOwner']) })
-  ])),
+  ])).default([]),
   restrictions: z.array(z.object({ lineId: id, text, terms: z.array(id).optional() })).optional()
 })
 export const extract = z.object({ meeting, engine: z.enum(['model', 'fixture']) })
