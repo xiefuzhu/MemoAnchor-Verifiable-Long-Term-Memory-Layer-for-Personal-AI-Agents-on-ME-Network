@@ -157,7 +157,10 @@ export function projectDraft(extraction: Extraction, rules: Rule[], edit?: Draft
     return { lineId: line.id, quote: line.text }
   }) ?? visible.citations
   const body = edit?.body ?? visible.body
-  const safe = policy.apply({ body, citations })
+  // An explicit edit can narrow the selection, and the reviewer can never add
+  // a quote the author excluded. Filtering is still applied to each fragment.
+  const selected = extraction.review?.publicCitationIds
+  const safe = policy.apply({ body, citations: selected ? citations.filter(c => selected.includes(c.lineId)) : citations })
   const rename = renameFor(rules, extraction.preserve?.map(s => s.text))
   const publish = (s: string) => policy.clean(rename(s))
   const draft = { body: publish(safe.body), citations: safe.citations.map(c => ({ ...c, quote: publish(c.quote) })) }

@@ -36,6 +36,7 @@ test('review is independent, retriable, scoped to an exact draft and cannot appr
       if(input.activeMemory.rules.length) assert.equal(input.activeMemory.rules[0].to,'Pine')
     }
     const answer=model==='writer'?proposal:{
+      publicCitationIds:input.authorEdit ? ['a','b'] : ['a'],
       issues:[{kind:'question',lineIds:['d'],reason:'Confirm whether to withhold dates.'}],
       changes:{actions:[{...proposal.actions[0],sourceLineIds:calls.length===2?['bad']:['a','b']}],
         preserve:[{lineId:'a',text:'Oak Park'}]}
@@ -75,7 +76,9 @@ test('review is independent, retriable, scoped to an exact draft and cannot appr
   assert(!!preview.needsDecision)
   assert.equal(preview.review.proposalId,raw.extractionId)
   assert.match(preview.draft.body,/Pine at Oak Park/)
-  assert.deepEqual(preview.draft.citations.map((c:{lineId:string})=>c.lineId),['a','b'])
+  assert.deepEqual(preview.internal.citations.map((c:{lineId:string})=>c.lineId),['a','b'])
+  assert.deepEqual(preview.draft.citations.map((c:{lineId:string})=>c.lineId),['a'])
+  assert.deepEqual(preview.disclosure.missingCitationIds,['b'])
   assert.equal((await post('/approve',{...scope,operationId:preview.operationId})).code,'REVIEW_DECISION')
   assert.equal((await post('/preview',{...approvedInput,edit:{body:'Changed'}})).code,'REVIEW_OUTDATED')
   assert.equal((await post('/preview',{...approvedInput,audience:'press'})).code,'REVIEW_OUTDATED')

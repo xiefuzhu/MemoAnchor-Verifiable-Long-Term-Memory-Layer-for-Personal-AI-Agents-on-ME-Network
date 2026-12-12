@@ -27,6 +27,8 @@ export type ReviewIssue = { kind: 'correction' | 'question'; lineIds: string[]; 
 export type Review = ReviewContext & {
   proposalId: Hex; model: string; root: Hex; editHash?: Hex
   proposalDraft?: Draft; relaxed?: Restriction[]
+  /** Public evidence selected for this copy. Internal sourceLineIds remain independent. */
+  publicCitationIds?: string[]
   status: 'pass' | 'revised' | 'needs_review'; issues: ReviewIssue[]
 }
 export type CandidateIssue = { lineId: string; id: RuleId; code: 'SOURCE_NOT_FOUND' | 'NAME_NOT_IN_SOURCE' | 'SAME_NAME' }

@@ -43,6 +43,7 @@ export const findings = z.object({
   preserve: z.array(span).optional()
 })
 export const reviewResult = z.object({
+  publicCitationIds: z.array(id).max(500).optional(),
   issues: z.array(z.object({ kind: z.enum(['correction','question']), lineIds: z.array(id).nonempty(), reason: text })),
   // Optional whole-array replacements keep per-item ownership and evidence together.
   changes: z.strictObject({
