@@ -11,7 +11,7 @@ export const abi = artifact.abi as Abi
 export const bytecode = artifact.bytecode as Hex
 export const agentKey = (id: string) => keccak256(stringToHex(id))
 export const clientFor = (url: string) =>
-  createPublicClient({ transport: http(url, { timeout: 8000, retryCount: 0 }), cacheTime: 0 })
+  createPublicClient({ transport: http(url, { timeout: 8000, retryCount: 2, batch: true }), cacheTime: 0 })
 
 export type Commitment = Scope & {
   version: number; root: Hex; operationId: Hex; digest?: Hex

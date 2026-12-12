@@ -8,7 +8,9 @@
 
 For a local rehearsal, open `apps/api` and run `npm run showcase`. For a real local model, configure the two local paths and run `npm run showcase:offline`. Wait for the publisher and reader URLs. Use the demo owner from `GET /health`, agent ID `release-partners`, and the sample password `public-demo-only`. This preloaded session is for inspecting the timeline and evidence. For a live creation sequence, use a different agent ID and the steps below.
 
-For a signed ME demonstration, use the [deployment instructions](../contracts/README.md) and a locally configured wallet. Start one service with `npm start`. Set `READ_ONLY=1` on a second device with an independent RPC connection, matching chain ID and trusted registry address. Start its API. Use the same expected owner and agent ID. The reader needs neither a signing key nor model credentials.
+For a live network check, run `npm run me:proof`. Show blocks 5802982 and 5802985 on ME Hub. For a repeatable policy demonstration, run `npm run me:simulate -- --deployed 5803011` using the [shared registry](../contracts/README.md#shared-me-testnet-registry). Label this second step “Read-only ME simulation”. Only the deployment and connectivity anchor have signed ME receipts.
+
+For an additional signed meeting demonstration, connect a funded EVM-compatible testnet wallet. Start one service with `npm start` or `npm run start:offline`. Set `READ_ONLY=1` on a second device with an independent RPC connection, matching chain ID and trusted registry address. Start its API. Use the same expected owner and agent ID. The reader needs neither a signing key nor model credentials.
 
 ## Filming outline
 

@@ -5,14 +5,18 @@ import solc from 'solc'
 import {
   concatHex, decodeAbiParameters, decodeErrorResult, encodeAbiParameters, keccak256, parseAbiParameters, type Hex
 } from 'viem'
-import { abi, clientFor } from '../src/chain.ts'
-import { dataDir, network } from '../src/config.ts'
+import { abi, clientFor, Registry } from '../src/chain.ts'
+import { dataDir, network, registryAddress } from '../src/config.ts'
+import { meTestnet } from './me-testnet.ts'
 import artifact from '../../../contracts/MemoryRegistry.json' with { type: 'json' }
 
 const read = (file: string) => ({
   content: readFileSync(new URL('../../../contracts/' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 })
-const helper = 'RegistryRehearsal.sol'
+const options = process.argv.slice(2)
+const registry = options.includes('--deployed') ? registryAddress() : undefined
+const contract = registry ? 'LiveRehearsal' : 'RegistryRehearsal'
+const helper = contract + '.sol'
 const output = JSON.parse(solc.compile(JSON.stringify({
   language: 'Solidity',
   sources: { [helper]: read(helper), 'MemoryRegistry.sol': read('MemoryRegistry.sol') },
@@ -23,19 +27,22 @@ const output = JSON.parse(solc.compile(JSON.stringify({
 })))
 const errors = output.errors?.filter((error: {severity: string}) => error.severity === 'error')
 if (errors?.length) throw Error(errors[0].formattedMessage)
-const localRun = process.argv[2] === '--from-model'
+const localRun = options.includes('--from-model')
 const input = localRun
   ? join(dataDir, 'rehearsal-model', 'report.json')
   : new URL('../../../contracts/evidence/demo-values.json', import.meta.url)
 const { versionRoots, oldDigest, approvedDigest } = JSON.parse(readFileSync(input, 'utf8'))
 assert.equal(versionRoots.length, 3)
-const argsData = encodeAbiParameters(parseAbiParameters('bytes32[3], bytes32, bytes32'), [versionRoots, oldDigest, approvedDigest])
-const data = concatHex([('0x' + output.contracts[helper].RegistryRehearsal.evm.bytecode.object) as Hex, argsData])
+const argsData = registry
+  ? encodeAbiParameters(parseAbiParameters('address, bytes32[3], bytes32, bytes32'), [registry, versionRoots, oldDigest, approvedDigest])
+  : encodeAbiParameters(parseAbiParameters('bytes32[3], bytes32, bytes32'), [versionRoots, oldDigest, approvedDigest])
+const data = concatHex([('0x' + output.contracts[helper][contract].evm.bytecode.object) as Hex, argsData])
 const { rpc, chainId } = network()
-const client = clientFor(rpc)
+const client = registry ? (await meTestnet()).client : clientFor(rpc)
 assert.equal(await client.getChainId(), chainId)
-const block = !localRun && process.argv[2]
-  ? await client.getBlock({ blockNumber: BigInt(process.argv[2]) })
+const height = options.find(arg => !arg.startsWith('--'))
+const block = height
+  ? await client.getBlock({ blockNumber: BigInt(height) })
   : await client.getBlock()
 const result = await client.call({ data, blockNumber: block.number })
 assert(result.data, 'The endpoint did not return a contract creation simulation result')
@@ -49,12 +56,22 @@ assert.equal(historicalRootMatched, true)
 assert.equal(errorName, 'StaleVersion')
 assert.deepEqual(args, [2n, 3n])
 assert.equal(currentAccepted, true)
+async function verifyTransientCaller(data: Hex) {
+  if (!registry) return
+  const caller = decodeAbiParameters(parseAbiParameters('bytes32, uint64, bool, bytes, bool, address'), data)[5]
+  const live = new Registry(client, { registry, chainId })
+  await live.check()
+  const persistedHead = await live.head({ owner: caller, agentId: 'release-demo' }, block.number)
+  assert.equal(persistedHead, 0)
+  return { registry, caller, persistedHead, wrongRootRejected: true, replayRejected: true }
+}
 const report = {
   method: 'eth_call', persisted: false, chainId, block: String(block.number), blockHash: block.hash,
+  ...await verifyTransientCaller(result.data),
   blockTime: new Date(Number(block.timestamp) * 1000).toISOString(), runtimeHash,
   rehearsalInitCodeHash: keccak256(data), inputHash: keccak256(argsData), historicalRootMatched, staleResult: errorName,
   supplied: 2, current: Number(head), revertData, currentAccepted, rawResult: result.data
 }
-writeFileSync(join(dataDir, 'network-simulation.json'), JSON.stringify(report, null, 2) + '\n')
+writeFileSync(join(dataDir, registry ? 'deployed-simulation.json' : 'network-simulation.json'), JSON.stringify(report, null, 2) + '\n')
 console.log(report)
-console.log('Read-only simulation. No deployed address or transaction was created.')
+console.log('Read-only simulation. The meeting versions and approval were not persisted.')

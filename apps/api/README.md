@@ -11,6 +11,16 @@ The disposable mode starts a private loopback Anvil process, deploys the registr
 
 See [frontend handoff](../../fixtures/README.md) and [wire types](../../packages/schema/index.ts). The default browser origin is `http://localhost:5173` or `http://127.0.0.1:5173`. Override with `WEB_ORIGIN` if needed.
 
+## Use the deployed ME testnet registry
+
+In a fresh checkout, run `npm run me:proof` after `npm ci` to verify the two public receipts. To start the API, copy `.env.example` to `.env` if missing. The example contains the shared testnet address. For an existing setup, copy only the public ME fields. Check the target with `npm run me:check`.
+
+- `npm start` starts the persistent ME API. Set the model fields for chat-completion inference or use the synthetic fixture engine.
+- `npm run start:offline` runs local llama.cpp inference with the persistent ME registry. The model stays local. Contract reads still need network access.
+- `npm run me:simulate -- --deployed` checks the three-version policy against the deployed registry without sending transactions.
+
+The browser must use its connected wallet for each real write. The temporary deployer cannot sign another transaction. The ME service exposes no `/dev/send` endpoint.
+
 ## Keep a populated session running
 
 Use `npm run showcase` with the bundled sample, or `npm run showcase:offline` with a configured local model. Wait for the two URLs. The publisher is on port 8787 and the independent reader is on 8788 by default. Both use the same temporary EVM with different databases. Restarting discards the entire session.

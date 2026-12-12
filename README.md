@@ -20,8 +20,9 @@ This runs the two fictional meetings against a real local EVM with sample extrac
 | --- | --- |
 | Keep a populated API running for the browser | `npm run showcase` in `apps/api`, then read [the integration guide](fixtures/README.md) |
 | Use a real language model | Configure a compatible endpoint for `npm run demo -- --model`, or run [offline inference](apps/api/README.md) |
-| Reproduce a read-only call on ME | [Configure the RPC](contracts/README.md) and run `npm run me:simulate` |
-| Deploy with a wallet | Follow [deployment and first write](contracts/README.md#first-signed-write) |
+| Verify our two signed ME transactions | Run `npm run me:proof` in `apps/api`. No wallet or local configuration is required. |
+| Check the meeting policy on ME | Use [the shared registry](contracts/README.md#shared-me-testnet-registry) and run `npm run me:simulate -- --deployed` |
+| Connect your own wallet | Use the existing address, or [deploy a separate registry](contracts/README.md#target-an-me-network) |
 | Rehearse a walkthrough | Use the [four-minute demonstration guide](docs/DEMO.md) |
 
 ## What the proof means
@@ -43,7 +44,17 @@ flowchart LR
 
 A valid archive can be out of date. It can also contain a mistaken decision. The registry establishes the signing address, version order and approved digest. The organizer checks the meaning against the original words. A separate reader recomputes the evidence using its own RPC connection and a known contract address.
 
-The [recorded ME testnet run](contracts/evidence/me-testnet-call.json) is a read-only simulation of the registry. Local Anvil transactions are disposable. A persistent ME deployment requires a funded signing account on the intended network. Do not present simulated calls as signed transactions.
+## ME testnet evidence
+
+MemoryRegistry is deployed at `0x2299fF43385cA29AAdd2c5C588a12B0528756Fa9` on ME Hub testnet, EVM chain 400. Each wallet has its own version history and can use the same contract. The deploying account has no special privileges.
+
+| Evidence | Result | Inspect |
+| --- | --- | --- |
+| Signed contract creation | Block 5802982. Runtime matches our Solidity build. | [Hub receipt](https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/F540CF630F87C8F8FC092DB0348828A78FFB3E3431274330C5E93E870B24969B) |
+| Signed connectivity check | Block 5802985. The emitted version-1 root matches a fresh contract read. | [Hub receipt](https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/F6CD44DA594F640C5FB8198D66684B243E2134CA8C323080E10881E9ACAA2973) · [EVM hashes](contracts/evidence/me-testnet-deployment.json) |
+| Read-only meeting rehearsal | Block 5803011. The deployed contract rejects stale v2, a substituted root and a replay. It accepts the correct v3 approval during the call. | [Call result](contracts/evidence/me-deployed-simulation.json) |
+
+The two signed transactions establish that the registry is live. The meeting rehearsal uses `eth_call`, which discards its state. A persistent meeting approval needs the organizer's own signature. The local demo uses disposable Anvil accounts.
 
 ## Development
 
