@@ -1,6 +1,0 @@
-name: memo_anchor
-description: Personal agent memory API client for Flutter mobile and desktop.
-version: 0.1.0
-publish_to: none
-environment:
-  sdk: '>=3.0.0 <4.0.0'
