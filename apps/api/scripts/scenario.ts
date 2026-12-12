@@ -32,6 +32,11 @@ export async function runMeetings(writerUrl: string, readerUrl: string, engine: 
   const evidence: Extraction[] = []
   for (const meeting of meetings) evidence.push(await call('POST /extract', { engine, meeting }))
   const [first, second] = evidence
+  assert(first.actions.some(a => a.lineId === 'm1-u3' && a.owner === 'Sam' && a.due === 'Thursday'))
+  assert(second.decisions.some(d => d.lineId === 'm2-u1'))
+  assert(second.actions.some(a => a.lineId === 'm2-u2' && a.owner === 'Ben' && a.due === 'Monday'))
+  assert(second.actions.some(a => a.lineId === 'm2-u3' && a.owner === 'Lin' && a.due === null),
+    'Keep the promised task when the deadline is undecided')
   const v1 = await call('POST /versions', { ...scope, parent: 0, change: {
     kind: 'save', extractionId: first.extractionId, adopt: ['publicName','review'], remove: []
   } })
@@ -79,6 +84,6 @@ export async function runMeetings(writerUrl: string, readerUrl: string, engine: 
   assert(preview3.applied.includes('groupByOwner'))
   assert.doesNotMatch(JSON.stringify(preview3.draft), /Northstar/i)
   assert.match(JSON.stringify(preview3.draft), /Autumn Release/)
-  return { call, check, sign, scope, preview2, preview3, oldOp, preparedBefore,
+  return { call, check, sign, scope, evidence, preview2, preview3, oldOp, preparedBefore,
     archive: { password, old, current, changed }, hashes: [one.txHash, two.txHash, three.txHash] }
 }

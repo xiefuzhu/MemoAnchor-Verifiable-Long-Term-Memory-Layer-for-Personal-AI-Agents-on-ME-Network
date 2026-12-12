@@ -15,7 +15,7 @@ export async function launch(chain: Registry, local?: ServerOptions['local']) {
     agent: new Agent(store, chain), local, readOnly,
     rest: local ? undefined : env.ME_REST_URL, webOrigin: env.WEB_ORIGIN,
     model: env.MODEL_BASE_URL && env.MODEL_NAME
-      ? { baseURL: env.MODEL_BASE_URL, name: env.MODEL_NAME, key: env.MODEL_API_KEY } : undefined
+      ? { baseURL: env.MODEL_BASE_URL, name: env.MODEL_NAME, key: env.MODEL_API_KEY, llama: env.MODEL_FORMAT === 'llama' } : undefined
   })
   app.addHook('onClose', async () => store.close())
   const url = await app.listen({ host: '127.0.0.1', port })

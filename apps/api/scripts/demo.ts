@@ -13,11 +13,11 @@ await rehearse(async (writer, reader) => {
   const { refusal, receipt, result } = await publish(scenario)
   const network = await scenario.call('GET /health', undefined)
   assert.equal(network.mode, 'local')
-  const output = join(dataDir, 'rehearsal')
+  const output = join(dataDir, engine === 'model' ? 'rehearsal-model' : 'rehearsal-sample')
   mkdirSync(output, { recursive: true })
   const report = {
     mode: 'local', engine, note: 'Temporary Anvil chain. No ME transaction was broadcast.',
-    scope, network, versionTransactions: hashes,
+    scope, network, versionTransactions: hashes, extractions: scenario.evidence,
     old: preview2.draft, restored: preview3.draft, refusal, approvalTx: receipt.txHash,
     samplePassword: archive.password, result
   }

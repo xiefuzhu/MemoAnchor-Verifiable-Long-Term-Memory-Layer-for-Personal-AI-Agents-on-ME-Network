@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
+    "dev:offline": "node scripts/offline.ts --serve",
+    "demo:offline": "node scripts/offline.ts",
     "start": "node src/start.ts",
     "typecheck": "tsc --noEmit",
     "contract:build": "node scripts/compile.ts",

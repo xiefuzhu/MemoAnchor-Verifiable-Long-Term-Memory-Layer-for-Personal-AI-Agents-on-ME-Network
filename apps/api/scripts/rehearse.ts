@@ -12,7 +12,7 @@ export async function rehearse<T>(run: (writer: string, reader: string) => Promi
   const independent = new Registry(clientFor(local.rpc), local.chain.target)
   const writer = createServer({ agent: new Agent(db, local.chain), local,
     model: env.MODEL_BASE_URL && env.MODEL_NAME ?
-      { baseURL: env.MODEL_BASE_URL, name: env.MODEL_NAME, key: env.MODEL_API_KEY } : undefined })
+      { baseURL: env.MODEL_BASE_URL, name: env.MODEL_NAME, key: env.MODEL_API_KEY, llama: env.MODEL_FORMAT === 'llama' } : undefined })
   const reader = createServer({ agent: new Agent(blank, independent), local, readOnly: true })
   try {
     const writerUrl = await writer.listen({ host: '127.0.0.1', port: 0 })

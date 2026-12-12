@@ -11,6 +11,19 @@ The disposable mode starts a private loopback Anvil process, deploys the registr
 
 See [frontend handoff](../../fixtures/README.md) and [wire types](../../packages/schema/index.ts). The default browser origin is `http://localhost:5173` or `http://127.0.0.1:5173`. Override with `WEB_ORIGIN` if needed.
 
+## Rehearse end to end
+
+| Command | Source | Execution |
+| --- | --- | --- |
+| `npm run demo` | Explicit sample extraction | Two isolated HTTP servers, independent databases and a disposable Anvil chain |
+| `npm run demo -- --model` | Configured model | Same checks using real inference on the fictional meetings |
+| `npm run demo:offline` | Local llama.cpp model | Runs inference over loopback, then stops the local processes |
+| `npm run dev:offline` | Local llama.cpp model | Keeps a local API available for the browser, with both engines |
+
+For offline inference, set `LLAMA_SERVER_PATH` to a [llama.cpp server executable](https://github.com/ggml-org/llama.cpp/releases) and `LOCAL_MODEL_FILE` to a GGUF file. The tested setup uses [Qwen2.5 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) and llama.cpp b13171. The small-model path processes one statement per utterance. It binds each result to that line and cannot resolve references to earlier speakers. Check the proposed rules before accepting them.
+
+The rehearsal stores two encrypted versions, one deliberately altered and re-encrypted copy, an approval receipt and a report under `.local/rehearsal-model/` or `.local/rehearsal-sample/`. These examples use public fictional data. The ephemeral chain stops after the run. A later run creates new addresses and hashes. Use a persistent configured registry for network evidence.
+
 ## Real inputs
 
 Copy `.env.example` to `.env` if missing. The process can instead load an explicit file using `MEMO_ENV`. Set `MODEL_BASE_URL` to an OpenAI-compatible base including the API prefix such as `http://localhost:11434/v1`, `MODEL_NAME` and optionally `MODEL_API_KEY`. Restart after changes. Only `engine: "model"` sends the supplied meeting to the configured chat completions endpoint. Model failures never switch to fixtures. Candidate memories are suggestions until confirmed by the user.
