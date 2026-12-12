@@ -26,9 +26,13 @@ export const meeting = z.object({
 const decision = z.object({ text, lineId: id, sourceLineIds: z.array(id).max(500).optional() })
 const audiences = z.array(id).nonempty()
 const candidate = z.object({ lineId: id, audiences: audiences.optional() })
+// Providers may return joint owners as a JSON array. Keep the existing wire
+// shape while retaining each distinct name in the order supplied.
+const actionOwner = z.union([id, z.array(id).nonempty().transform(names =>
+  [...new Set(names)].join(' & ')).pipe(id)]).nullable()
 export const findings = z.object({
   decisions: z.array(decision),
-  actions: z.array(decision.extend({ owner: id.nullable(), due: id.nullable() })),
+  actions: z.array(decision.extend({ owner: actionOwner, due: id.nullable() })),
   candidates: z.array(z.discriminatedUnion('id', [
     candidate.extend({ id: z.literal('publicName'), from: id, to: id }),
     candidate.extend({ id: z.enum(['review', 'groupByOwner']) })

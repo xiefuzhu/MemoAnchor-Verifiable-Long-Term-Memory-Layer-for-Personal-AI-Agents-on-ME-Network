@@ -15,7 +15,8 @@ export type Action = Decision & { owner: string | null; due: string | null }
 export type Restriction = { lineId: string; text: string; terms?: string[] }
 export type Findings = { decisions: Decision[]; actions: Action[]; candidates: Candidate[]; restrictions?: Restriction[] }
 export type ExtractRequest = { meeting: Meeting; engine: 'model' | 'fixture' }
-export type Extraction = Findings & ExtractRequest & { extractionId: Hex }
+export type CandidateIssue = { lineId: string; id: 'publicName'; code: 'NAME_NOT_IN_SOURCE' | 'SAME_NAME' | 'UNLINKED_NAMES' }
+export type Extraction = Findings & ExtractRequest & { extractionId: Hex; candidateIssues?: CandidateIssue[] }
 export type ExtractionJob = { jobId: Hex; startedAt: string; timeoutMs: number } & (
   | { status: 'running' }
   | { status: 'succeeded'; extractionId: Hex; finishedAt: string }

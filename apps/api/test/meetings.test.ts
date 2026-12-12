@@ -10,7 +10,7 @@ import { startLocalChain } from '../scripts/local-chain.ts'
 import { hashOf } from '../src/hashing.ts'
 import { buildPreview, buildVersion } from '../src/memory.ts'
 import { completeSources } from '../src/sources.ts'
-import { referencesMatch } from '../src/extract.ts'
+import { extractMeeting, referencesMatch } from '../src/extract.ts'
 import { renameFor } from '../src/disclosure.ts'
 
 const scope = { owner: zeroAddress, agentId: 'planning' }
@@ -103,4 +103,27 @@ test('the same job can be reattached and retried after an upstream timeout witho
   assert.deepEqual(store.extraction(success.extractionId).meeting,meeting)
   assert.equal((await submit()).json().extractionId,success.extractionId)
   assert.equal(requests,3)
+})
+
+test('malformed quotes get one JSON-mode retry and an unsupported alias stays out of memory', async t => {
+  const calls: RequestInit[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => {
+    calls.push(options)
+    const content = calls.length === 1 ? '{"text":"please say "yes""}' : JSON.stringify({
+      candidates: [{ id: 'publicName', from: 'Oak', to: 'Pine', lineId: 'u2' }],
+      decisions: [], actions: [{ lineId: 'u2', text: '交付样品', owner: 'Mo', due: '周五前',
+        sourceLineIds: ['u2','u3','u5'] },
+        { lineId: 'u7', text: '参加联合演示', owner: ['Mo','Wei'], due: '明天' }]
+    })
+    return Response.json({ choices: [{ message: { content } }] })
+  })
+  const e = await extractMeeting({ meeting, engine: 'model' }, { baseURL: 'http://127.0.0.1:1/v1', name: 'controlled' })
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].signal, calls[1].signal)
+  assert.equal(JSON.parse(String(calls[1].body)).response_format.type, 'json_object')
+  assert.equal(e.candidates.length, 0)
+  assert.equal(e.candidateIssues?.[0].code, 'NAME_NOT_IN_SOURCE')
+  assert.equal(e.actions[0].lineId, 'u3')
+  assert.equal(e.actions[1].owner, 'Mo & Wei')
+  assert.deepEqual(e.actions[0].sourceLineIds, ['u2','u3','u5'])
 })

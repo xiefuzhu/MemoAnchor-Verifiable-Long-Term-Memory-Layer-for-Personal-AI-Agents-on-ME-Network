@@ -11,6 +11,22 @@ The disposable mode starts a private loopback Anvil process, deploys the registr
 
 See [frontend handoff](../../fixtures/README.md) and [wire types](../../packages/schema/index.ts). The default browser origin is `http://localhost:5173` or `http://127.0.0.1:5173`. Override with `WEB_ORIGIN` if needed.
 
+## Long meetings
+
+The publisher accepts `POST /extract/jobs` with the same `{ meeting, engine }` as `POST /extract`. The synchronous endpoint still returns an extraction directly. Jobs let a browser resume after a page reload or HTTP disconnect. A duplicate submission to the same publisher with the same model configuration and input reuses its job. Treat the job ID as local to that database.
+
+| Request | Result |
+| --- | --- |
+| `POST /extract/jobs` | HTTP 202 while running, otherwise the saved result. Keep `jobId`. |
+| `GET /extract/jobs?jobId=…` | `running`, `succeeded` with `extractionId`, or `failed` with `error.code`. Fetch the full result from `GET /extraction?extractionId=…`. |
+| `POST /extract/jobs/retry` with `{jobId}` | Reuses the saved input after failure. Returns the current state if already running or complete. |
+
+`MODEL_TIMEOUT_MS` defaults to 240000 per model request. The job reports the configured timeout and its start time. Local llama mode makes a request per line. The synchronous endpoint distinguishes `MODEL_TIMEOUT` (504) from invalid content (`MODEL_RESPONSE`), invalid references (`INVALID_EXTRACTION`), transport failure (`MODEL_NETWORK`) and upstream HTTP errors (`MODEL_HTTP`). A failed job reports the corresponding code in its state.
+
+In the persistent publisher, a restart leaves a running job as `EXTRACTION_INTERRUPTED` for explicit retry. Failed jobs retain the meeting locally. After success only the extraction retains the input. The disposable demo loses its database at exit. The configured model receives the entire meeting, including any private lines. Only send transcripts authorized for that service.
+
+If a chat response contains malformed JSON, the publisher requests JSON mode once within the same time budget. No syntax repair is applied to the text. Multiple owners in an array are joined with ` & ` for compatibility. Unsupported alias suggestions produce `candidateIssues` instead of discarding the valid tasks and decisions.
+
 ## Use the deployed ME testnet registry
 
 In a fresh checkout, run `npm ci` once. The [signed meeting](../../fixtures/review/me/README.md) requires no wallet, model or local settings to verify. The testnet node must retain the recorded execution state.

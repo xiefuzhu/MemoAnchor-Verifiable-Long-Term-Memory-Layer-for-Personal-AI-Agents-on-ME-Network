@@ -13,11 +13,14 @@ function termsIn(text: string) {
 }
 
 export function collectRestrictions(meeting: Meeting, supplied: Restriction[] = []) {
-  const rules = new Map<string, Restriction>()
+  const rules: Restriction[] = []
   function add(lineId: string, text: string, terms: string[] = []) {
-    const key = JSON.stringify([lineId, text])
-    const all = [...new Set([...rules.get(key)?.terms ?? [], ...termsIn(text), ...terms])]
-    rules.set(key, { lineId, text, ...(all.length ? { terms: all } : {}) })
+    const match = rules.find(r => r.lineId === lineId && (r.text.includes(text) || text.includes(r.text)))
+    const all = [...new Set([...match?.terms ?? [], ...termsIn(text), ...terms])]
+    if (match) {
+      if (text.length > match.text.length) match.text = text
+      if (all.length) match.terms = all
+    } else rules.push({ lineId, text, ...(all.length ? { terms: all } : {}) })
   }
   for (const line of meeting.lines) {
     if (line.private) add(line.id, line.text)
@@ -32,7 +35,7 @@ export function collectRestrictions(meeting: Meeting, supplied: Restriction[] = 
       for (const part of explicit) add(rule.lineId, part.trim(), rule.terms?.filter(t => part.includes(t)))
     } else add(rule.lineId, rule.text, rule.terms)
   }
-  return [...rules.values()]
+  return rules
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
