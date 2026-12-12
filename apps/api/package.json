@@ -8,6 +8,7 @@
   },
   "scripts": {
     "demo": "node scripts/demo.ts",
+    "demo:remember": "node scripts/demo-remember.ts",
     "dev": "node scripts/dev.ts",
     "dev:me": "node scripts/personal-proof.ts --serve",
     "dev:magpie": "node scripts/dev.ts --magpie",

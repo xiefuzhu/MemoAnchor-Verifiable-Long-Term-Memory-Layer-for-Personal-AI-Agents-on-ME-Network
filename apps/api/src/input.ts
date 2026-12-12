@@ -13,10 +13,15 @@ const iso = z.iso.datetime()
 export const scope = z.object({ owner:z.string().refine(v=>isAddress(v)).transform(v=>getAddress(v)), agentId:id.refine(s => !/[\r\n]/.test(s)) })
 const fields = z.object({id, title:id, body, tags:z.array(id), links:z.array(id)})
 export const note = z.strictObject({id:exactId,title:exactId,body:exactBody,
-  tags:z.array(exactId),links:z.array(exactId),updatedAt:iso})
+  tags:z.array(exactId),links:z.array(exactId),updatedAt:iso,origin:z.literal('agent').optional()})
 export const edit = scope.extend({note:fields.partial({id:true,tags:true,links:true})})
 export const history = scope.extend({version:z.coerce.number().int().positive().safe().optional()})
 export const recall = history.extend({q:body,includeProof:z.enum(['true','false']).transform(v=>v==='true').optional()})
+export const diff = scope.extend({
+  from:z.coerce.number().int().nonnegative().safe().optional(),
+  to:z.coerce.number().int().positive().safe().optional()
+})
+export const remember = scope.extend({text:exactBody.refine(v=>v.trim().length>0)})
 export const run = scope.extend({q:body,includeProof:z.boolean().optional()})
 export const restore = scope.extend({version})
 const proof = z.strictObject({

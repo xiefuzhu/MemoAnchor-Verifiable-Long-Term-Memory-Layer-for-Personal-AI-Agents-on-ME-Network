@@ -1,5 +1,5 @@
 import { zeroHash } from 'viem'
-import type { Action, Hex, Note, NoteInput, Recall, Scope, ToolReceipt } from '../../../packages/schema/index.ts'
+import type { Action, Hex, Note, NoteChange, NoteInput, Recall, Scope, ToolReceipt } from '../../../packages/schema/index.ts'
 import { canonical, hashOf, merkleTree, nonce } from './hashing.ts'
 import { conflict } from './errors.ts'
 
@@ -17,19 +17,34 @@ export type Workspace = {
 export const working = (state:Workspace) => state.work?.notes ?? state.versions.at(-1)?.notes ?? []
 export const keyOf = ({owner,agentId}:Scope) => JSON.stringify([owner.toLowerCase(),agentId])
 
-export function editNote(state:Workspace, edit:NoteInput) {
+export function editNote(state:Workspace, edit:NoteInput, origin?:'agent') {
   const notes = [...working(state)]
   const index = edit.id ? notes.findIndex(n => n.id === edit.id) : -1
   if (edit.id && index < 0) conflict('UNKNOWN_NOTE','Choose an existing note or omit its ID.')
   const old = notes[index]
   const note:Note = { id:old?.id ?? 'n'+nonce().slice(2,18), title:edit.title, body:edit.body,
     tags:[...new Set(edit.tags ?? old?.tags ?? [])], links:[...new Set(edit.links ?? old?.links ?? [])],
-    updatedAt:new Date().toISOString() }
+    updatedAt:new Date().toISOString(), ...(origin?{origin}:{}) }
   if (note.links.some(id => !notes.some(n => n.id === id))) conflict('UNKNOWN_LINK','Linked notes must exist in the same agent.')
   if (old) notes[index]=note
   else notes.push(note)
   delete state.candidate
   state.work = {notes,restoredFrom:state.work?.restoredFrom ?? null}
+}
+
+// Diff by stable ID so a different presentation order never looks like an edit.
+export function changesBetween(before:Note[],after:Note[]):NoteChange[] {
+  const left=new Map(before.map(n=>[n.id,n]))
+  const right=new Map(after.map(n=>[n.id,n]))
+  const changes:NoteChange[]=[]
+  const keys=['title','body','tags','links','updatedAt','origin'] as const
+  for (const id of new Set([...left.keys(),...right.keys()])) {
+    const a=left.get(id)??null
+    const b=right.get(id)??null
+    const fields=keys.filter(key=>canonical(a?.[key])!==canonical(b?.[key]))
+    if (fields.length) changes.push({id,kind:!a?'added':!b?'removed':'updated',before:a,after:b,fields})
+  }
+  return changes
 }
 
 // Carry edits made on a disconnected device onto a newer, already verified history.
@@ -111,7 +126,7 @@ export function proveHits(snapshot:Checkpoint,result:Recall) {
 export function checkpoint(scope:Scope, state:Workspace) {
   if (!state.work) conflict('UNCHANGED','Save a note or restore a snapshot first.')
   if (state.candidate) {
-    const existing = {...state.candidate,notes:state.work.notes}
+    const existing = {...state.candidate,...state.work}
     if (keyOf(existing)!==keyOf(scope) || rootOf(existing)!==existing.root)
       conflict('DRAFT_MISMATCH','The local draft changed outside this agent.')
     return existing

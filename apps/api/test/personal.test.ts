@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import type { FastifyInstance } from 'fastify'
+import Fastify, { type FastifyInstance } from 'fastify'
 import type { Hex, Prepared, Routes } from '../../../packages/schema/index.ts'
 import { startLocalChain } from '../scripts/local-chain.ts'
 import { PersonalAgent } from '../src/agent.ts'
@@ -82,14 +82,18 @@ test('personal memory: edit in flight, detect tampering, audit, recover on a cle
   assert.ok(proof)
   assert.ok(!JSON.stringify(proof).includes('高铁'))
   assert.equal((await verify('POST /verify',{...s,version:2,notes:[note],proof})).status,'current')
-  assert.equal((await verify('POST /verify',{...s,version:2,notes:[{...note,body:'changed'}],proof})).status,'mismatch')
+  const tampered=await verify('POST /verify',{...s,version:2,notes:[{...note,body:'changed'}],proof})
+  assert.equal(tampered.status,'mismatch')
+  assert.equal(tampered.changes,undefined)
   assert.equal((await verify('POST /verify',{...s,version:1,notes:[note],proof})).status,'mismatch')
   assert.equal((await verify('POST /receipts/verify',{...s,receipt})).status,'verified')
   const historical=await call('GET /memory',{...s,version:1})
   assert.equal(historical.snapshots[1].status,'historical')
   const copy=structuredClone(edited.notes)
   copy[1].links=[]
-  assert.equal((await call('POST /verify',{...s,version:2,notes:copy})).status,'mismatch')
+  const altered=await call('POST /verify',{...s,version:2,notes:copy})
+  assert.equal(altered.status,'mismatch')
+  assert.deepEqual(altered.changes?.map(c=>[c.id,c.fields]),[[copy[1].id,['links']]])
   copy[0].body+=' '
   assert.equal((await call('POST /verify',{...s,version:1,notes:[copy[0]]})).status,'mismatch')
   assert.equal((await call('POST /verify',{...s,version:2})).status,'current')
@@ -110,6 +114,11 @@ test('personal memory: edit in flight, detect tampering, audit, recover on a cle
   const restored=await call('POST /rollback',{...s,version:1})
   assert.equal(restored.head,2)
   assert.deepEqual(restored.notes,historical.notes)
+  const diff=await call('GET /memory/diff',s)
+  assert.equal(diff.from.status,'current')
+  assert.equal(diff.to.status,'draft')
+  assert.equal(diff.to.restoredFrom,1)
+  assert.deepEqual(diff.changes.map(c=>[c.kind,c.id]),[['removed',note.id]])
   await sign(await call('POST /snapshots',s))
   assert.equal((await call('GET /memory',s)).snapshots[0].restoredFrom,1)
   assert.equal((await verify('POST /verify',{...s,version:2,notes:[note],proof})).status,'historical')
@@ -145,6 +154,53 @@ test('personal memory: edit in flight, detect tampering, audit, recover on a cle
   db.update(s,state=>{state.versions[3].notes[0].body='corrupted'})
   assert.equal((await call('GET /memory',s)).snapshots[0].status,'mismatch')
   await call('POST /agent/run',{...s,q:'交通'},409)
+})
+
+test('remember keeps quoted facts, protects manual notes and discards stale model results',async t=>{
+  const local=await startLocalChain()
+  const db=new Store(':memory:')
+  const agent=new PersonalAgent(db,local.chain)
+  const api=createServer(agent,{local})
+  const model=Fastify()
+  t.after(async()=>{await api.close();await model.close();db.close();local.close()})
+  const call=request(api)
+  const s={owner:local.owner,agentId:'learn'}
+  const text='我偏好静音座位。今天只是试乘。'
+  await call('POST /agent/remember',{...s,text},409)
+  const manual=await call('POST /notes',{...s,note:{title:'出行',body:'private detail'}})
+  const expected={title:'座位偏好',quote:'我偏好静音座位',target:null}
+  let plan:object[]=[expected]
+  let beforeReply=async()=>{}
+  let payload=''
+  model.post('/chat/completions',async req=>{
+    payload=JSON.stringify(req.body)
+    await beforeReply()
+    return {choices:[{message:{content:JSON.stringify({edits:plan})}}]}
+  })
+  const baseURL=await model.listen({host:'127.0.0.1',port:0})
+  agent.model={name:'local',baseURL,key:undefined,fast:true,timeoutMs:5000}
+  const saved=await call('POST /agent/remember',{...s,text})
+  assert.ok(!payload.includes('private detail'))
+  assert.ok(!JSON.stringify(db.read(s)).includes('试乘'))
+  assert.equal(saved.changes[0].after?.origin,'agent')
+  assert.equal(saved.action?.root,saved.candidate?.root)
+  assert.equal((await call('POST /agent/remember',{...s,text})).outcome,'unchanged')
+  const change={...expected,quote:'以后我偏好靠窗',target:saved.changes[0].id}
+  const update={...s,text:change.quote+'。我也偏好前排。'}
+  plan=[change,{...expected,quote:'我也偏好前排',target:manual.notes[0].id}]
+  await call('POST /agent/remember',update,502)
+  plan=[{...change,quote:'不存在的原文'}]
+  await call('POST /agent/remember',update,502)
+  assert.equal(db.read(s).candidate?.root,saved.candidate?.root)
+  plan=[change]
+  beforeReply=async()=>{
+    await call('POST /notes',{...s,note:{id:change.target,title:'座位偏好',body:'我已手工选择'}})
+  }
+  await call('POST /agent/remember',update,409)
+  const state=await call('GET /memory',s)
+  assert.equal(state.notes[1].origin,undefined)
+  assert.equal(state.notes[1].body,'我已手工选择')
+  assert.equal(state.actions.length,1)
 })
 
 test('wallet login binds address, agent and ME association without exposing a DID or a signer',async t=>{

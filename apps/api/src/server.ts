@@ -89,8 +89,14 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
     }})
   }
   route('GET','/memory',input.history,(s,d)=>agent.memory(s,d.version))
+  route('GET','/memory/diff',input.diff,(s,d)=>agent.diff(s,d.from,d.to))
   route('GET','/recall',input.recall,(s,d)=>agent.recall(s,d.q,d.version,d.includeProof))
   route('GET','/notes/export',input.scope,s=>agent.exportNotes(s))
+  route('POST','/agent/remember',input.remember,async(s,d)=>{
+    const result=await agent.remember(s,d.text)
+    if (result.outcome==='saved') schedule(s)
+    return result
+  })
   route('POST','/agent/run',input.run,(s,d)=>agent.run(s,d.q,d.includeProof))
   route('POST','/notes',input.edit,async(s,d)=>{
     const memory=await agent.edit(s,d.note)

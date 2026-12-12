@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MemoAnchor 个人 Agent 接口",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "先读 GET /health。npm run dev 启动独立本地链，npm run dev:me 用项目测试钱包已经签名的公开样例只读核验 ME，npm start 使用 ME 测试网和钱包登录。npm run mock 只响应四个 GET 示例。示例材料仅用于核验，勿用于签名。"
   },
   "servers": [
@@ -311,6 +311,83 @@
             "wallet": []
           },
           {}
+        ]
+      }
+    },
+    "/memory/diff": {
+      "get": {
+        "tags": [
+          "记忆与检索"
+        ],
+        "summary": "比较版本或本地草稿",
+        "operationId": "getMemoryDiff",
+        "description": "默认比较当前草稿和最新签名版。没有草稿时比较最近两版。changes 按 ID 比较笔记内容，版本的校验状态单独返回。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDiff"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "example": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53"
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "personal"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "example": 1,
+            "description": "基准版本。0 表示空集。省略时从对比目标的上一签名版本开始。"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 2,
+            "description": "已签名的目标版本。省略时优先选择草稿，其次选择本机最新签名版。"
+          }
         ]
       }
     },
@@ -665,6 +742,70 @@
         ]
       }
     },
+    "/agent/remember": {
+      "post": {
+        "tags": [
+          "记忆与检索"
+        ],
+        "summary": "提取长期个人记忆并保存到本地草稿",
+        "operationId": "postAgentRemember",
+        "description": "配置模型后可用。仅发送本次原文、笔记 ID、标题、标签和可编辑标记。正文逐字取自输入，保护手工笔记。保存时产生本地 memory.remember 回执。不会签名或广播。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Remembered"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "text"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32000,
+                    "example": "请记住，我写代码默认使用 TypeScript。"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/notes": {
       "post": {
         "tags": [
@@ -672,7 +813,7 @@
         ],
         "summary": "保存笔记",
         "operationId": "postNotes",
-        "description": "新增时省略 id，编辑时使用现有 id。links 引用同一工作区的笔记。",
+        "description": "新增时省略 id，编辑时使用现有 id。links 引用同一工作区的笔记。 手工修改会移除 origin 标记，模型不能再原地更新。",
         "requestBody": {
           "required": true,
           "content": {
@@ -790,7 +931,7 @@
         ],
         "summary": "核验记忆内容",
         "operationId": "postVerify",
-        "description": "整版核验需工作区授权。提供 proof 和 notes:[note] 时可在无本机数据、未登录的情况下独立验证一条笔记。",
+        "description": "整版核验需工作区授权。提供 proof 和 notes:[note] 时可在无本机数据、未登录的情况下独立验证一条笔记。 整版副本不匹配时可查看 changes，前提是存档可验证且副本 ID 唯一。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1930,6 +2071,13 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "agent"
+            ],
+            "description": "模型从用户原话提取。手工新增或编辑后省略。验证时保留原始字段。"
           }
         }
       },
@@ -2494,6 +2642,13 @@
                 "type": "null"
               }
             ]
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteChange"
+            },
+            "description": "仅在整版副本与可核验的存档不符且副本 ID 唯一时返回。单条证明不含此字段。"
           }
         }
       },
@@ -2572,6 +2727,216 @@
             }
           }
         }
+      },
+      "NoteChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "before",
+          "after",
+          "fields"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "added",
+              "updated",
+              "removed"
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Note"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Note"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "title",
+                "body",
+                "tags",
+                "links",
+                "updatedAt",
+                "origin"
+              ]
+            }
+          }
+        }
+      },
+      "Revision": {
+        "type": "object",
+        "required": [
+          "version",
+          "root",
+          "status",
+          "restoredFrom"
+        ],
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "root": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Hex"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "empty",
+              "draft",
+              "current",
+              "historical",
+              "mismatch",
+              "unavailable"
+            ]
+          },
+          "restoredFrom": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MemoryDiff": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "changes"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "to": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteChange"
+            }
+          }
+        }
+      },
+      "Remembered": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "outcome",
+              "changes",
+              "action",
+              "candidate"
+            ],
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "saved"
+                ]
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NoteChange"
+                },
+                "minItems": 1
+              },
+              "action": {
+                "$ref": "#/components/schemas/Action"
+              },
+              "candidate": {
+                "type": "object",
+                "required": [
+                  "version",
+                  "root",
+                  "createdAt"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "root": {
+                    "$ref": "#/components/schemas/Hex"
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "outcome",
+              "changes",
+              "action"
+            ],
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "unchanged"
+                ]
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NoteChange"
+                },
+                "maxItems": 0
+              },
+              "action": {
+                "type": "null"
+              }
+            }
+          }
+        ]
       }
     },
     "securitySchemes": {

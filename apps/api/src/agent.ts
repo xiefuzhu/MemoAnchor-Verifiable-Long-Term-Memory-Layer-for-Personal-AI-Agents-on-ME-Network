@@ -1,14 +1,15 @@
 import { zeroHash } from 'viem'
-import type { Action, Backup, Confirmation, Hex, Memory, Note, NoteInput, Prepared, Scope, ToolReceipt, Tx } from '../../../packages/schema/index.ts'
+import type { Action, Backup, Confirmation, Hex, Memory, MemoryDiff, Note, NoteInput, Prepared, Remembered, Revision, Scope, ToolReceipt, Tx } from '../../../packages/schema/index.ts'
 import { openBackup, seal } from './backup.ts'
 import type { Commitment, Registry } from './chain.ts'
 import { Problem, conflict, unavailable } from './errors.ts'
 import { canonical } from './hashing.ts'
 import { bundle } from './input.ts'
-import { actionView, checkpoint, digestOf, editNote, keyOf, markdown, proveHits, rebaseDraft, record, rootOf, working,
+import { actionView, changesBetween, checkpoint, digestOf, editNote, keyOf, markdown, proveHits, rebaseDraft, record, rootOf, working,
   type Candidate, type Checkpoint, type Workspace } from './memory.ts'
 import { actionCommitment, headOf, requireProof, verifyReceipt, verifyVersion } from './proofs.ts'
 import { noteIndex, recall, type Model } from './recall.ts'
+import { planNotes } from './remember.ts'
 import { Store, type Pending } from './store.ts'
 
 function versionAt(state:Workspace,version:number) {
@@ -79,9 +80,39 @@ export class PersonalAgent {
     return result
   }
 
+  async diff(scope:Scope,from?:number,to?:number):Promise<MemoryDiff> {
+    const state=this.store.read(scope)
+    const end=to??(state.work?null:state.versions.length)
+    const start=from??(end===null?state.versions.length:Math.max(0,end-1))
+    const head=start || end ? await headOf(this.chain,scope) : null
+    const revision=async(n:number|null):Promise<{meta:Revision;notes:Note[]}>=>{
+      if (n===0) return {meta:{version:0,root:null,status:'empty',restoredFrom:null},notes:[]}
+      if (n===null) {
+        const {candidate,work}=state
+        const {notes,restoredFrom}=work!
+        const changed=candidate && (keyOf(candidate)!==keyOf(scope) || rootOf({...candidate,notes,restoredFrom})!==candidate.root)
+        return {meta:{version:null,root:candidate?.root??null,status:changed?'mismatch':'draft',restoredFrom},notes}
+      }
+      const item=versionAt(state,n)
+      const {status}=await verifyVersion(this.chain,scope,item,head)
+      return {meta:{version:n,root:item.root,status,restoredFrom:item.restoredFrom},notes:item.notes}
+    }
+    const [a,b]=await Promise.all([revision(start),revision(end)])
+    return {from:a.meta,to:b.meta,changes:changesBetween(a.notes,b.notes)}
+  }
+
   async verify(scope:Scope,version:number,notes?:Note[]) {
     const item=versionAt(this.store.read(scope),version)
-    return verifyVersion(this.chain,scope,item,await headOf(this.chain,scope),notes)
+    const head=await headOf(this.chain,scope)
+    const check=await verifyVersion(this.chain,scope,item,head,notes)
+    // Only the authenticated full-copy check can show the baseline. A public
+    // membership proof must never expose other notes, even when it fails.
+    if (notes && check.status==='mismatch' && new Set(notes.map(n=>n.id)).size===notes.length) {
+      const baseline=await verifyVersion(this.chain,scope,item,head)
+      if (baseline.status==='current'||baseline.status==='historical')
+        check.changes=changesBetween(item.notes,notes)
+    }
+    return check
   }
 
   // Never silently substitute an out-of-date local copy for the live agent.
@@ -105,6 +136,21 @@ export class PersonalAgent {
     const {state}=await this.context(scope,undefined,true)
     this.store.update(scope,now=>{ unchanged(state,now); editNote(now,note) })
     return this.memory(scope)
+  }
+
+  async remember(scope:Scope,text:string):Promise<Remembered> {
+    const {state,notes}=await this.context(scope,undefined,true)
+    const edits=await planNotes(text,notes,this.model)
+    if (!edits.length) return {outcome:'unchanged',changes:[],action:null}
+    return this.store.update(scope,(now):Remembered=>{
+      unchanged(state,now)
+      for (const edit of edits) editNote(now,edit,'agent')
+      const changes=changesBetween(notes,working(now))
+      const {version,root,createdAt}=checkpoint(scope,now)
+      const event=record(scope,{version,root},'agent','memory.remember','Remember · '+changes.length+' note(s)',{text},{changes})
+      now.actions.push(event)
+      return {outcome:'saved',changes,action:actionView(event,'local'),candidate:{version,root,createdAt}}
+    })
   }
 
   async rollback(scope:Scope,version:number) {

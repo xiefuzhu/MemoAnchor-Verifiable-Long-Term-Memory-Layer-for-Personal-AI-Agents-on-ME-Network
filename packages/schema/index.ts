@@ -5,7 +5,7 @@ export type Target = { chainId: number; registry: Hex }
 export type Tx = { from: Hex; to: Hex; data: Hex; value: '0x0' }
 export type Identity = { address: Hex; meAddress: string; status: 'linked'|'unlinked'|'unavailable'; via?: 'main'|'sub' }
 export type Health = Target & { mode:'mock'|'local'|'me'; demoOwner?:Hex; readOnly?:boolean; agentId:string; recall:'text'|'model' }
-export type Note = { id:string; title:string; body:string; tags:string[]; links:string[]; updatedAt:string }
+export type Note = { id:string; title:string; body:string; tags:string[]; links:string[]; updatedAt:string; origin?:'agent' }
 export type NoteInput = Pick<Note,'title'|'body'> & Partial<Pick<Note,'id'|'tags'|'links'>>
 export type ProofStatus = 'current'|'historical'|'mismatch'|'unavailable'
 export type Snapshot = {
@@ -24,6 +24,17 @@ export type Memory = Scope & {
 export type NoteProof = {
   root:Hex; operationId:Hex; txHash:Hex; salt:Hex; leafIndex:number; siblings:Hex[]
 }
+export type NoteChange = {
+  id:string; kind:'added'|'updated'|'removed'; before:Note|null; after:Note|null
+  fields:(keyof Omit<Note,'id'>)[]
+}
+export type Revision = {
+  version:number|null; root:Hex|null; status:ProofStatus|'empty'|'draft'; restoredFrom:number|null
+}
+export type MemoryDiff = { from:Revision; to:Revision; changes:NoteChange[] }
+export type Remembered =
+  | {outcome:'saved'; changes:NoteChange[]; action:Action; candidate:NonNullable<Memory['candidate']>}
+  | {outcome:'unchanged'; changes:[]; action:null; candidate?:never}
 export type Recall = { mode:'text'|'model'; hits:{note:Note; version:number|null; reason:string; proof?:NoteProof}[] }
 export type ToolReceipt = Scope & Omit<Action,'status'|'source'> & {
   source:'agent'|'reported'; inputHash:Hex; outputHash:Hex; salt:Hex
@@ -36,7 +47,7 @@ export type Backup = {
 }
 export type Login = Scope & { token:Hex; expiresAt:string; identity:Identity }
 export type Prepared = Target & { kind:'snapshot'|'action'; operationId:Hex; version:number; root:Hex; digest?:Hex; tx:Tx }
-export type Verification = { status:ProofStatus; version:number; root:Hex; computedRoot:Hex; head:number|null }
+export type Verification = { status:ProofStatus; version:number; root:Hex; computedRoot:Hex; head:number|null; changes?:NoteChange[] }
 export type Confirmation = { status:'pending'|'confirmed'; operationId:Hex; txHash:Hex }
 export type ApiError = {code:string;message:string}
 type Op = Scope & {operationId:Hex}
@@ -44,9 +55,11 @@ export type Routes = {
   'GET /health': [undefined, Health]
   'GET /identity': [{owner:string}, Identity]
   'GET /memory': [Scope & {version?:number}, Memory]
+  'GET /memory/diff': [Scope & {from?:number;to?:number}, MemoryDiff]
   'GET /recall': [Scope & {q:string; version?:number; includeProof?:boolean}, Recall]
   'POST /auth/challenge': [Scope, { nonce:Hex; message:string; expiresAt:string }]
   'POST /auth/verify': [Scope & { nonce:Hex; signature:Hex }, Login]
+  'POST /agent/remember': [Scope & {text:string}, Remembered]
   'POST /agent/run': [Scope & { q:string; includeProof?:boolean }, { recall:Recall; action:Action }]
   'POST /notes': [Scope & {note:NoteInput}, Memory]
   'POST /snapshots': [Scope, Prepared]

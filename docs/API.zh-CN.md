@@ -16,17 +16,17 @@ npm run dev
 
 | 命令 | /health.mode | 适用范围 | 签名方式 |
 | --- | --- | --- | --- |
-| `npm run dev` | `local` | 全部 22 个接口，本地文本检索 | 演示地址免登录，使用 `/dev/send` |
-| `npm run dev:magpie` | `local` | 同上，检索调用本机 `127.0.0.1:3425/v1` 的 `zhipu/glm-5.3-flash` | 同上 |
+| `npm run dev` | `local` | 24 条路由，本地文本检索，未启用模型写入 | 演示地址免登录，使用 `/dev/send` |
+| `npm run dev:magpie` | `local` | 检索和记忆提取调用本机 `127.0.0.1:3425/v1` 的 `zhipu/glm-5.3-flash` | 同上 |
 | `npm run dev:me` | `me` | 免钱包，读取已上链的公开虚构样例，实时查询 ME | `readOnly=true`，不签名 |
-| `npm start` | `me` | ME 测试网，SQLite 持久化，21 个接口 | 钱包登录和签名，无 `/dev/send` |
+| `npm start` | `me` | ME 测试网，SQLite 持久化，23 条路由 | 钱包登录和签名，无 `/dev/send` |
 | `npm run mock` | `mock` | 仅 `/health`、`/memory`、`/recall`、`/identity` 四个固定 GET 示例 | 不签名，所有状态均为示意 |
 
 一次启动一种模式。电脑访问 `http://127.0.0.1:8787`，[Android 官方模拟器](https://developer.android.com/studio/run/emulator-networking-address) 用 `http://10.0.2.2:8787`，Android USB 真机可先在电脑执行 `adb reverse tcp:8787 tcp:8787` 后用回环地址。可用 `PORT` 换端口。服务仅监听电脑回环地址。
 
 下文 `S` 表示顶层字段 `owner`（0x 开头的 EVM 地址）和 `agentId`（建议 `personal`）。GET 用 UTF-8 查询参数，POST 用 `application/json`，无 `data` 外层。版本是正整数，时间为 UTC ISO 8601。哈希、地址和交易数据保留 0x 前缀。
 
-想先验证完整调用链，可在 `apps/api` 执行 `npm run demo`。若本机已启动 Magpie，用 `npm run demo -- --magpie`。命令自建临时链和随机端口，完成检索、单条核验、改动告警、签名及回执验证后退出，不占用 8787。
+想先验证完整调用链，可在 `apps/api` 执行 `npm run demo`。若本机已启动 Magpie，用 `npm run demo -- --magpie`。命令自建临时链和随机端口，完成检索、单条核验、改动告警、签名及回执验证后退出，不占用 8787。要复现自然语言写入、改口、签名、核验和恢复全过程，启动本机 Magpie 后执行 `npm run demo:remember`。该脚本使用虚构语句和独立本地链，不消耗测试 MEC。
 
 ### 真链演示 · 无需钱包
 
@@ -41,13 +41,13 @@ npm run dev
 
 四笔净费用合计 `0.00029881` 测试 MEC。合约仅记录记忆根和操作摘要。为便于第三方复验，仓库另附这次虚构样例的原文、盐和证明。请勿将私人工作区材料提交到仓库。演示签名方是项目测试钱包，未关联 ME ID。
 
-1. 读取 `GET /memory` 及 `?version=1`、`?version=2`，比较“出行偏好”。v3 恢复了 v1 的笔记，版本、父根与操作 ID 仍然独立。
+1. 读取 `GET /memory` 及 `?version=1`、`?version=2`，或直接调用 `GET /memory/diff` 并传 `from=1&to=2`，比较“出行偏好”。v3 恢复了 v1 的笔记，版本、父根与操作 ID 仍然独立。
 2. 只读模式可调用 `POST /verify`、`POST /actions/verify` 和 `POST /receipts/verify`。在 OpenAPI 的 `/verify` 选择真实样例，原文应通过，给 `notes[0].body` 追加一个空格应返回 `mismatch`。在 `/receipts/verify` 修改 `output` 也会失败。其他 POST 请求返回 `405 READ_ONLY`。
 3. 运行 `npm run me:personal` 可不启动服务独立核对三次锚定、单条 Merkle 证明、操作输入输出、事件及 ME Hub 费用，并用只读 `eth_call` 验证过期根不能用于新操作。该命令不会再调用模型或广播交易。记录中的模型名称是本次运行配置，链上签名证明的是对应输入和输出的摘要。
 
 ### ME-DA 批次与回读
 
-上面的四笔交易在 ME Hub 确认。ME-DA 是独立网络，不能根据 Hub 交易成功或余额判断 DA 发布状态。以下命令在 `apps/api` 运行，不改变 Flutter 的 22 个 HTTP 接口。
+上面的四笔交易在 ME Hub 确认。ME-DA 是独立网络，不能根据 Hub 交易成功或余额判断 DA 发布状态。以下命令在 `apps/api` 运行，独立于 Flutter 的 HTTP 接口。
 
 | 操作 | 命令 | 实际结果 |
 | --- | --- | --- |
@@ -77,19 +77,50 @@ npm run dev
 | --- | --- | --- |
 | `GET /health` | 无 | `mode, chainId, registry, agentId, recall, demoOwner?, readOnly?` |
 | `GET /memory` | S + `version?` | `Memory`，含 `head, version, dirty, restoredFrom, notes, snapshots, actions, candidate?` |
+| `GET /memory/diff` | S + `from?, to?` | `{from,to,changes}`，对比签名版本或当前草稿 |
+| `POST /agent/remember` | S + `text` | `{outcome,changes,action,candidate?}`，从当前用户原话中提取个人笔记 |
 | `POST /notes` | S + `note:{title,body,id?,tags?,links?}` | `Memory`。省略 ID 新增，传现有 ID 更新。省略标签或关联保留原值，空数组清空 |
 | `GET /recall` | S + `q, version?, includeProof?` | `{mode,hits:[{note,version,reason}]}`，只读 |
 | `POST /agent/run` | S + `q, includeProof?` | 执行 `memory.recall` 或 `memory.prove`，返回 `{recall,action}` |
 | `GET /notes/export` | S | `{index,pages:[{id,markdown}]}`，对应 `MEMORY.md` 与 `notes/<id>.md`，含正向和反向关联 |
 | `POST /snapshots` | S | `Prepared`，无变化时返回 `409 UNCHANGED` |
-| `POST /verify` | S + `version, notes?, proof?` | `{status,version,root,computedRoot,head}`。省略笔记时检查该版存档 |
+| `POST /verify` | S + `version, notes?, proof?` | `{status,version,root,computedRoot,head,changes?}`。省略笔记时检查该版存档 |
 | `POST /rollback` | S + `version` | 校验历史版本，恢复为工作副本，返回 `Memory` |
 
-笔记含 `id,title,body,tags,links,updatedAt`。`links` 指向同一工作区中的笔记 ID。核验时提交该版的完整笔记数组，保留原始空白、时间、标签和关联顺序。笔记展示顺序不影响 Merkle Root。
+笔记含 `id,title,body,tags,links,updatedAt`。模型写入的笔记还带有 `origin:"agent"`，缺省表示手工笔记。验证、导入和透传时保留原字段，缺省时不要补 `null`。`links` 指向同一工作区中的笔记 ID。核验时提交该版的完整笔记数组，保留原始空白、时间、标签和关联顺序。笔记展示顺序不影响 Merkle Root。
 
 `head` 是链上最高版本，无法读取时为 `null`。`version` 是选中版本或草稿基于的版本，新工作区为 0。`dirty=true` 表示本地有修改，命中草稿时 `hits[].version=null`。停止编辑默认 30 秒后自动整理本机检索索引，并形成 `candidate:{version,root,createdAt}`。手动存证或 Agent 执行会提前固定候选根。候选没有交易哈希，不能显示为已上链。签名期间继续编辑，确认只提交签名对应的版本，后续修改保留为草稿。
 
-`recall=text` 在本机对标题、标签和正文分词，使用稀疏 TF-IDF 向量排序。索引按记忆根复用，保存在内存中。`model` 只发送问题、笔记标题、标签、ID、关联及各笔记匹配到的提问词，正文按命中 ID 在本机取回。模型失败返回 `502 MODEL_UNAVAILABLE`，无匹配则正常返回 `hits:[]`。真实查询可能含敏感内容，建议优先通过 POST 调用并避免记录请求体。
+`recall=text` 在本机对标题、标签和正文分词，使用稀疏 TF-IDF 向量排序。索引按记忆根复用，保存在内存中。`recall=model` 的检索请求只发送问题、笔记标题、标签、ID、关联及各笔记匹配到的提问词，正文按命中 ID 在本机取回。模型失败返回 `502 MODEL_UNAVAILABLE`，无匹配则正常返回 `hits:[]`。真实查询可能含敏感内容，建议优先通过 POST 调用并避免记录请求体。
+
+### 从一句话记住长期偏好
+
+当 `/health` 返回 `recall=model` 且工作区可写时，把用户希望记住的一段原话发送到 `POST /agent/remember`。检索入口 `/agent/run` 不写笔记。模型收到本次完整 `text`（1 到 32000 字符）及旧笔记的 ID、标题、标签、可编辑标记。后端不发送旧笔记正文。不要把凭据、密钥或整段私密对话传给模型。
+
+| 操作 | 预期体验 |
+| --- | --- |
+| 传 `text="我写代码默认使用 TypeScript。我的常用时区是新加坡时间。"` | 在新工作区提取两条偏好，`outcome=saved`，展示 `changes` 并刷新 `GET /memory` |
+| 按正常快照流程签名后，传 `text="今天的临时例子用 Python 就好，不要改变我的偏好。"` | 预期 `outcome=unchanged`，`changes=[]`、`action=null`，无新草稿或签名请求 |
+| 传 `text="以后我的默认编程语言改成 Rust。"` | 预期只更新编程语言笔记，保留原 ID 和时区。提交前可用 `GET /memory/diff` 对比 |
+
+模型根据语义选择要记住的事实，`body` 必须能逐字定位回本次输入。标题和标签由模型归纳。提取可能遗漏或误判，用户可通过 `POST /notes` 手动修正。手工笔记和手工接管的笔记不能再被模型原地改写。模型没有删除、签名或发送交易的权限。
+
+写入成功会立即保存本地草稿和 `memory.remember` 回执，`candidate.root` 等于 `action.root`。需要存证时，先确认同一根的快照，再将 `action.id` 传给 `POST /actions/anchor` 并确认交易。如果继续编辑导致候选根改变，旧回执仍留在本地，不能改绑新根。要独立复验输入输出，向 `POST /receipts/verify` 传 `S + receipt + input:{text} + output:{changes}`，保留请求原文及响应中的完整变化数组。回执本身只保存输入输出的加盐摘要。原话中的事实片段会进入本地笔记。
+
+### 对比版本与定位改动
+
+`GET /memory/diff` 需要 `S`，不会生成新快照。两个端点分别返回 `{version,root,status,restoredFrom}`。有草稿时，`to.version=null`、`status=draft`，尚无候选根时 `root=null`。签名版本按各自证据返回 `current / historical / mismatch / unavailable`。状态异常时仍可查看差异，不能据此展示已验证。
+
+| 参数 | 对比范围 |
+| --- | --- |
+| 省略 `from,to` | 有草稿时比较最新签名版与草稿，否则比较最近两版。首版的前一版是空集 |
+| `to=2` | v1 到 v2，显式 `to` 只接受已签名的正整数版本 |
+| `from=0` | 从空集（`status=empty`）查看目前全部笔记 |
+| `from=1&to=3` | 指定两个已存版本。ME 公开样例中 v3 恢复 v1，`changes=[]`、`to.restoredFrom=1`，两版根仍不同 |
+
+`changes[]` 每项含 `{id,kind,before,after,fields}`，按笔记 ID 匹配。`kind` 可为 `added / updated / removed`，不存在的一侧是 `null`，其余是完整笔记。`fields` 列出变化字段，例如 `["body","updatedAt"]`。只调整笔记的展示顺序不会产生变化。
+
+`POST /verify` 传入完整副本时，如副本与已核验的存档不符且笔记 ID 唯一，`status=mismatch` 附带从存档到副本的 `changes`。仅凭副本无法可信定位时只返回核验状态。公开单条证明永远不返回存档的其他笔记。
 
 ### 只核验一条笔记
 
@@ -142,6 +173,8 @@ npm run dev
 | `405 READ_ONLY / 403 SAMPLE_ONLY` | 当前是公开只读样例，使用 `/health` 指定的工作区。需要编辑时切换本地模式 |
 | `400 INVALID_INPUT`、`401 AUTH_REQUIRED` | 检查字段，或重新取得钱包登录挑战 |
 | `404 UNKNOWN_VERSION / UNKNOWN_ACTION / UNKNOWN_OPERATION` | 当前设备没有该记录，检查工作区及导入状态 |
+| `409 MODEL_REQUIRED` | 当前没有配置模型，可改用 `POST /notes` 手工保存 |
+| `502 MODEL_UNAVAILABLE / INVALID_MEMORY_PLAN` | 模型调用失败或提取结果不满足原文与编辑范围约束，未写入，保留用户输入 |
 | `409 SNAPSHOT_REQUIRED / STALE_VERSION` | 先确认本次操作对应的快照。根已过期时拉取最新备份并重新执行操作 |
 | `409 PROOF_MISMATCH / TX_MISMATCH / BINDING_MISMATCH` | 保留现有数据，核对证明、钱包或交易，不显示成功 |
 | `409 UNSAVED_CHANGES / WORKSPACE_CHANGED` | 本地有草稿或编辑冲突，先刷新和保留本地修改 |
