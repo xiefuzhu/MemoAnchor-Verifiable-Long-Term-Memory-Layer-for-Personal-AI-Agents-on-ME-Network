@@ -81,12 +81,14 @@ test('review is independent, retriable, scoped to an exact draft and cannot appr
   assert.equal((await post('/preview',{...approvedInput,audience:'press'})).code,'REVIEW_OUTDATED')
   const ok=await post('/preview',{...approvedInput,reviewDecision:'accept'})
   assert((await post('/approve',{...scope,operationId:ok.operationId})).tx)
-  const edit={exceptNameFrom:'Oak'}
+  // 'a' was added in review. The edited copy is rechecked against the original proposal.
+  const edit={exceptNameFrom:'Oak',citationIds:['a']}
   const exception=await finish((await post('/review/jobs',{...req,edit})).jobId)
   const temp={...req,extractionId:exception.extractionId,edit}
   assert((await post('/preview',temp)).needsDecision)
   const oneOff=await post('/preview',{...temp,reviewDecision:'accept'})
   assert.match(oneOff.draft.body,/Oak at Oak Park/)
+  assert.deepEqual(oneOff.draft.citations,[{lineId:'a',quote:meeting.lines[0].text}])
   assert.equal((await post('/preview',{...temp,edit:{}})).code,'REVIEW_OUTDATED')
   assert.match((await post('/preview',approvedInput)).draft.body,/Pine at Oak Park/)
   assert.deepEqual(calls,['writer','reader','reader','reader','reader'])

@@ -10,6 +10,8 @@ import { aliasKey } from './disclosure.ts'
 export type Model = { baseURL: string; name: string; key?: string; llama?: boolean; fast?: boolean; timeoutMs?: number; signal?: AbortSignal; reviewer?: Model }
 export const defaultTimeoutMs = 240_000
 
+export const audienceGuide = 'Scope each candidate separately, even if activeMemory is already filtered. The UI uses exact audience tags. Use audiences:["partners"] for partners only, ["internal"] for internal only and ["external","partners"] for all outside recipients including partners. Keep other named groups explicit. Omit audiences only if the preference truly applies to everyone.'
+
 const system = [
   'Extract a JSON object. First identify standing rules in candidates. Then list decisions already made. Finally list actions people promised to take.',
   'Return exactly one entry per active commitment. Include agreed unassigned work with owner null. Do not assign suggestions, conditional offers, quoted orders, completed work, proposed dates or revoked duties.',
@@ -19,9 +21,10 @@ const system = [
   'If an activeMemory object is provided, these rules are ALREADY saved. Do not report them as new candidates or apply them to internal text. Only meeting.lines can supply new items and source IDs. A candidate must reflect a new standing instruction in this meeting.',
   'Each decision has text and lineId. Each action has text, lineId, owner and due. Use the decisive line as lineId. When evidence spans several turns, also set sourceLineIds to all supporting line IDs: the task request, acceptance, time, previous promise and any later correction or withdrawal. Never cite just a short acceptance.',
   'Use the exact supplied line IDs. Preserve all negations. Write concise minutes in the language of the transcript.',
-  'Candidates are only explicit recurring preferences. Include every distinct publicName mapping, one per alias even when several products appear. At most one review and one groupByOwner. When explicitly scoped, add audiences such as ["partners"] or ["internal"]. Omit audiences only for a truly general rule. If scope is limited, never broaden it. Preserve material exclusions and explicitly revoked alternatives in each decision.',
-  'A naming rule is {"id":"publicName","lineId":"...","from":"internal name","to":"public name"}.',
-  'Both names must literally occur in an explicit rename instruction on that line. A spelling correction, a request for full names or a reminder of an earlier rule is not a new mapping. A requirement to confirm sharing is {"id":"review","lineId":"..."}.',
+  'Candidates are only explicit recurring preferences. Include every distinct publicName mapping, one per alias even when several products appear. At most one review and one groupByOwner. Preserve material exclusions and explicitly revoked alternatives in each decision.',
+  audienceGuide,
+  'A scoped naming rule looks like {"id":"publicName","lineId":"...","from":"internal name","to":"public name","audiences":["partners"]}.',
+  'Both names must literally occur in an explicit rename instruction on that line. A spelling correction, a request for full names or a reminder of an earlier rule is not a new mapping. A requirement to confirm outside sharing is {"id":"review","lineId":"...","audiences":["external","partners"]}.',
   'A request to group actions by owner is {"id":"groupByOwner","lineId":"..."}. Omit unsupported rules.',
   'For explicit confidentiality instructions, add a restrictions array with {lineId,text,terms}. text is the exact private clause copied from that line, excluding any adjacent public facts. terms are exact short secrets from that clause, not labels. Keep private clauses out of decisions and actions. Omit restrictions if none.',
   'When an alias also occurs inside a different proper name (e.g. a place or person), list the shortest unambiguous literal name under preserve as {lineId,text} copied verbatim. A request to keep a name intact is NOT a secrecy instruction. Keep the internal aliases in the proposed minutes. The publisher handles rendering.',

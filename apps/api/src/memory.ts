@@ -149,11 +149,12 @@ export function projectDraft(extraction: Extraction, rules: Rule[], edit?: Draft
   const policy = disclosureFor(extraction)
   const visible = render({ ...extraction, decisions: extraction.decisions.filter(policy.visible),
     actions: extraction.actions.filter(policy.visible) }, grouped)
-  // The browser selects evidence by ID. Quotes always come from the saved source.
+  // Review can add a citation that was absent from the initial proposal.
+  // Resolve editor selections against the same transcript on both passes.
   const citations = edit?.citationIds?.map(id => {
-    const citation = internal.citations.find(c => c.lineId === id)
-    if (!citation) conflict('UNKNOWN_CITATION', 'Choose a cited decision or action from this meeting.')
-    return citation
+    const line = extraction.meeting.lines.find(line => line.id === id)
+    if (!line) conflict('UNKNOWN_CITATION', 'Choose a source line from this meeting.')
+    return { lineId: line.id, quote: line.text }
   }) ?? visible.citations
   const body = edit?.body ?? visible.body
   const safe = policy.apply({ body, citations })
