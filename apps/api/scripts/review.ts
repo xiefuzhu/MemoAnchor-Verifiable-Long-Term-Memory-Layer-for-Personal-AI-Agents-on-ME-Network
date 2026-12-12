@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bytesToHex, createTestClient, getAddress, http, numberToHex, type Hex } from 'viem'
 import { foundry } from 'viem/chains'
-import type { ApiError, Preview, Receipt, Scope, Target } from '../../../packages/schema/index.ts'
+import type { ApiError, Extraction, Preview, Receipt, Scope, Target } from '../../../packages/schema/index.ts'
 import deployment from '../../../contracts/evidence/me-testnet-deployment.json' with { type: 'json' }
 import meetings from '../../../fixtures/meetings.json' with { type: 'json' }
 import { Agent } from '../src/agent.ts'
@@ -24,7 +24,7 @@ import { connect } from './scenario.ts'
 
 type Summary = Scope & Target & {
   format: string; versionTransactions: Hex[]; approvalTransaction: Hex; extractionId: Hex
-  oldPreview: Preview; oldSalt: Hex; restoredPreview: Preview; stale: ApiError
+  previewEvidence?: Extraction[]; oldPreview: Preview; oldSalt: Hex; restoredPreview: Preview; stale: ApiError
 }
 const me = process.argv.includes('--me')
 const latest = me && process.argv.includes('--latest')
@@ -89,18 +89,22 @@ try {
   assert.deepEqual(versions.map(v => v.txHash), summary.versionTransactions)
   assert.deepEqual(versions.filter(v => v.evidence).map(v => v.evidence!.meeting), meetings)
   assert(versions.filter(v => v.evidence).every(v => v.evidence!.engine === 'model'))
-  const extracted = db.extraction(summary.extractionId)
-  assert.equal(extracted.extractionId, versions[1].evidence?.extractionId)
+  for (const e of summary.previewEvidence ?? []) db.saveExtraction(e)
+  assert.equal(summary.restoredPreview.extractionId, summary.extractionId)
   const oldPlain = await openBackup(load('v2'), samplePassword)
   assert.deepEqual(oldPlain.versions, versions.slice(0, 2))
   for (const [index, preview] of [[1, summary.oldPreview], [2, summary.restoredPreview]] as const) {
     const v = versions[index]
-    const rebuilt = buildPreview({ ...scope, version: v.version, audience: 'partners', extractionId: summary.extractionId }, v, extracted).preview
+    const extracted = db.extraction(preview.extractionId)
+    assert.deepEqual(extracted.meeting, meetings[1])
+    assert.equal(extracted.review?.proposalId ?? extracted.extractionId,
+      versions[1].evidence?.review?.proposalId ?? versions[1].evidence?.extractionId)
+    const rebuilt = buildPreview({ ...scope, version: v.version, audience: 'partners', extractionId: preview.extractionId }, v, extracted).preview
     assert.deepEqual(preview, { ...rebuilt, operationId: preview.operationId, digest: preview.digest })
   }
   const previous = summary.oldPreview
   const fixed = summary.restoredPreview
-  const { applied: oldRules, internal: oldInternal, disclosure: oldNotes, digest: oldDigest, ...oldCopy } = previous
+  const { applied: oldRules, internal: oldInternal, disclosure: oldNotes, review: oldReview, needsDecision: oldDecision, digest: oldDigest, ...oldCopy } = previous
   assert.equal(approvalDigest(oldCopy, summary.oldSalt), oldDigest)
   assert.deepEqual(previous.internal, fixed.internal)
   assert.match(previous.draft.body, /Northstar/i)
@@ -119,7 +123,7 @@ try {
   console.log('v2    REJECTED      StaleVersion(2, 3), eth_call, no broadcast')
   const receipt: Receipt = load('receipt')
   assert.equal(receipt.txHash, summary.approvalTransaction)
-  const { internal, applied, disclosure, digest, ...publication } = fixed
+  const { internal, applied, disclosure, review, needsDecision, digest, ...publication } = fixed
   assert.deepEqual(receipt.approved, publication)
   assert.equal(receipt.digest, digest)
   assert.doesNotMatch(JSON.stringify(receipt), /northstar/i)

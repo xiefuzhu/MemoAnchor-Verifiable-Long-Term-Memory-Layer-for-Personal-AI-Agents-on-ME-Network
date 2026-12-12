@@ -27,7 +27,7 @@ export type Review = ReviewContext & {
   proposalId: Hex; model: string; root: Hex; editHash?: Hex
   status: 'pass' | 'revised' | 'needs_review'; issues: ReviewIssue[]
 }
-export type CandidateIssue = { lineId: string; id: 'publicName'; code: 'NAME_NOT_IN_SOURCE' | 'SAME_NAME' }
+export type CandidateIssue = { lineId: string; id: RuleId; code: 'SOURCE_NOT_FOUND' | 'NAME_NOT_IN_SOURCE' | 'SAME_NAME' }
 export type Extraction = Findings & ExtractRequest & {
   extractionId: Hex; candidateIssues?: CandidateIssue[]; producer?: string; review?: Review
 }

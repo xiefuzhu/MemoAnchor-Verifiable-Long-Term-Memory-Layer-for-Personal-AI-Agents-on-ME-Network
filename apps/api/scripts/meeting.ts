@@ -11,7 +11,7 @@ import meetings from '../../../fixtures/meetings.json' with { type: 'json' }
 import { dataDir } from '../src/config.ts'
 import { hashOf } from '../src/hashing.ts'
 import { openBackup, seal } from '../src/backup.ts'
-import { connect } from './scenario.ts'
+import { connect, forVersion } from './scenario.ts'
 
 export const samplePassword = 'public-demo-only'
 type Draft = VersionDraft | ApprovalDraft
@@ -83,13 +83,14 @@ export async function advance(base: string, scope: Scope, target: Target, confir
   assert(second.actions.some(a => a.lineId === 'm2-u2' && a.owner === 'Ben' && a.due === 'Monday'))
   assert(second.actions.some(a => a.lineId === 'm2-u3' && a.owner === 'Lin' && a.due === null))
   assert(second.decisions.some(d => d.lineId === 'm2-u1'))
-  const preview = (version: number) => call('POST /preview', { ...scope, version, extractionId: second.extractionId, audience: 'partners' })
+  const reviewed = forVersion(call, scope, !!health.reviewModel)
+  const preview = async (version: number) => call('POST /preview', { ...scope, version, extractionId: await reviewed(second, version), audience: 'partners' })
   if (history.head === 0) {
     state.pending = await call('POST /versions', { ...scope, parent: 0,
-      change: { kind: 'save', extractionId: first.extractionId, adopt: ['publicName', 'review'], remove: [] } })
+      change: { kind: 'save', extractionId: await reviewed(first, 0), adopt: ['publicName', 'review'], remove: [] } })
   } else if (history.head === 1) {
     state.pending = await call('POST /versions', { ...scope, parent: 1,
-      change: { kind: 'replay', extractionId: second.extractionId, adopt: ['groupByOwner'], remove: ['publicName'] } })
+      change: { kind: 'replay', extractionId: await reviewed(second, 1), adopt: ['groupByOwner'], remove: ['publicName'] } })
   } else if (history.head === 2) {
     state.preview2 ??= await preview(2)
     assert.match(state.preview2.draft.body, /northstar/i)
@@ -109,7 +110,7 @@ export async function advance(base: string, scope: Scope, target: Target, confir
       state.stale = { ...e, message: e.message }
     }
     state.preview3 ??= await preview(3)
-    assert.equal(state.preview2.extractionId, state.preview3.extractionId)
+    assert.equal(state.preview2.review?.proposalId ?? state.preview2.extractionId, state.preview3.review?.proposalId ?? state.preview3.extractionId)
     assert.deepEqual(state.preview2.internal, state.preview3.internal)
     assert(state.preview3.applied.includes('groupByOwner'))
     assert.doesNotMatch(JSON.stringify(state.preview3.draft), /northstar/i)
@@ -138,7 +139,11 @@ export async function exportMeeting(base: string, dir: string, s: Session) {
   const bundle = (version: number) => call('POST /backup', { owner, agentId, version, password: samplePassword })
   const [v2, v3] = await Promise.all([bundle(2), bundle(3)])
   const changed = await openBackup(v3, samplePassword)
-  assert.deepEqual(changed.versions.filter(v => v.evidence).map(v => v.evidence), s.extractions)
+  assert.deepEqual(changed.versions.filter(v => v.evidence).map(v => v.evidence!.review?.proposalId ?? v.evidence!.extractionId),
+    s.extractions.map(e => e.extractionId))
+  const previewEvidence = preview3.review ? await Promise.all([preview2, preview3].map(p =>
+    call('GET /extraction', { extractionId: p.extractionId }))) : undefined
+  if (previewEvidence) assert(previewEvidence.every(e => e.review?.proposalId === s.extractions[1].extractionId))
   changed.versions[0].evidence!.meeting.lines[0].text = 'The codename is now public.'
   const tampered = await seal(changed, samplePassword)
   const alteredReceipt = structuredClone(receipt)
@@ -147,7 +152,7 @@ export async function exportMeeting(base: string, dir: string, s: Session) {
     format: 'memoanchor-meeting-evidence-v1', chainId, registry, owner, agentId,
     versionTransactions: s.transactions.slice(0, 3), approvalTransaction: s.transactions[3],
     extractionId: preview3.extractionId, oldPreview: preview2, oldSalt: s.initialApproval.salt,
-    restoredPreview: preview3, stale
+    restoredPreview: preview3, stale, previewEvidence
   }
   const folder = join(dir, 'evidence')
   mkdirSync(folder, { recursive: true })
