@@ -1,11 +1,13 @@
-import type { ExtractRequest, ExtractionJob, Hex, ReviewRequest } from '../../../packages/schema/index.ts'
+import type { ExtractRequest, ExtractionJob, Hex, ReviewRequest, MeetingRequest } from '../../../packages/schema/index.ts'
 import { type Model, defaultTimeoutMs, extractMeeting } from './extract.ts'
 import { Problem } from './errors.ts'
 import { hashOf } from './hashing.ts'
 import type { Agent } from './agent.ts'
 import { memoryHints, reviewMeeting, type VerifiedMemory } from './review.ts'
 
-type Input = ExtractRequest | ReviewRequest
+type Meeting = Required<MeetingRequest> & { proposalId?: Hex }
+type Input = ExtractRequest | ReviewRequest | Meeting
+const isMeeting = (req: Input): req is Meeting => 'meeting' in req && 'owner' in req
 
 // One local publisher per database. A refresh can reattach to the same job.
 // Keep failed input for explicit retry, then let the extraction own the transcript.
@@ -30,8 +32,21 @@ export function extractionJobs(agent: Agent, model?: Model) {
     }
     return { job, input: row.input as string | null }
   }
-  async function perform(req: Input, memory?: VerifiedMemory) {
+  async function perform(req: Input, memory: VerifiedMemory | undefined, advance: (id: Hex) => void) {
     const { signal } = shutdown
+    if (isMeeting(req)) {
+      if (!model?.reviewer) throw new Problem(503, 'REVIEW_UNCONFIGURED', 'Configure both model roles for meeting mode.')
+      const { owner, agentId, audience } = req
+      const context = { owner, agentId, audience, version: memory!.version! }
+      const proposal = req.proposalId ? store.extraction(req.proposalId) :
+        await extractMeeting({ engine: 'model', meeting: req.meeting, context }, { ...model, signal }, memoryHints(memory!, audience))
+      if (signal.aborted) throw signal.reason
+      if (!req.proposalId) {
+        store.saveExtraction(proposal)
+        advance(proposal.extractionId)
+      }
+      return reviewMeeting({ ...context, extractionId: proposal.extractionId }, proposal, memory!, { ...model.reviewer, signal })
+    }
     if ('extractionId' in req) {
       if (!model?.reviewer) throw new Problem(503, 'REVIEW_UNCONFIGURED', 'Configure REVIEW_MODEL_NAME for the review stage.')
       return reviewMeeting(req, store.extraction(req.extractionId), memory!, { ...model.reviewer, signal })
@@ -39,18 +54,23 @@ export function extractionJobs(agent: Agent, model?: Model) {
     return extractMeeting(req, model && { ...model, signal }, memory && memoryHints(memory, req.context!.audience))
   }
   function start(jobId: Hex, req: Input, memory?: VerifiedMemory): ExtractionJob {
-    const stage: ExtractionJob['stage'] = 'extractionId' in req ? 'review' : 'extract'
+    const stage: ExtractionJob['stage'] = 'extractionId' in req || (isMeeting(req) && req.proposalId) ? 'review' : 'extract'
     const route = stage === 'review' ? model?.reviewer : model
-    const running = { stage, status: 'running' as const, jobId, startedAt: now(), timeoutMs: route?.timeoutMs ?? defaultTimeoutMs }
-    const input = JSON.stringify(req)
+    let running = { stage, status: 'running' as const, jobId, startedAt: now(), timeoutMs: route?.timeoutMs ?? defaultTimeoutMs }
+    let input = JSON.stringify(req)
     put.run(jobId, JSON.stringify(running), input)
     active.add(jobId)
     const { signal } = shutdown
-    void perform(req, memory).then(result => {
+    void perform(req, memory, proposalId => {
+      input = JSON.stringify({ ...req, proposalId })
+      running = { ...running, stage: 'review', startedAt: now(), timeoutMs: model?.reviewer?.timeoutMs ?? defaultTimeoutMs }
+      put.run(jobId, JSON.stringify(running), input)
+    }).then(result => {
       if (signal.aborted) return
-      const state: ExtractionJob = { ...running, status: 'succeeded', finishedAt: now(), extractionId: result.extractionId }
       store.transaction(() => {
         store.saveExtraction(result)
+        const state: ExtractionJob = { ...running, status: 'succeeded', finishedAt: now(), extractionId: result.extractionId,
+          ...(isMeeting(req) ? { notes: agent.remember(req, result, memory?.notes ?? []) } : {}) }
         put.run(jobId, JSON.stringify(state), null)
       })
     }).catch(err => {
@@ -62,6 +82,16 @@ export function extractionJobs(agent: Agent, model?: Model) {
     return running
   }
   async function submit(req: Input, retry?: Hex) {
+    if (isMeeting(req)) {
+      // One meeting upload has one local side effect. Its own writes must not
+      // change the deduplication key when a browser reconnects.
+      const { proposalId, ...original } = req
+      const id = hashOf('meeting-pipeline-v1', original)
+      if (!retry && lookup.get(id)) return read(id).job
+      const memory = await agent.memoryFor(req, true)
+      if (lookup.get(id) && (!retry || read(id).job.status !== 'failed')) return read(id).job
+      return start(id, req, memory)
+    }
     const review = 'extractionId' in req
     const ctx = review ? req : req.context
     const memory = ctx && await agent.memoryFor(ctx)

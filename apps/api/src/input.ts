@@ -1,3 +1,4 @@
+import type { NoteSuggestion } from '../../../packages/schema/index.ts'
 import { z } from 'zod'
 import { getAddress, isAddress, type Hex } from 'viem'
 import { toEvm } from './identity.ts'
@@ -32,7 +33,22 @@ const candidate = z.object({ lineId: id, audiences: audiences.optional() })
 // shape while retaining each distinct name in the order supplied.
 const actionOwner = z.union([id, z.array(id).nonempty().transform(names =>
   [...new Set(names)].join(' & ')).pipe(id)]).nullable()
+const noteFields = z.object({
+  id: id.optional(), title: id, body: text,
+  state: z.enum(['reference','open','done','cancelled','archived']),
+  owner: id.nullable().optional(), due: id.nullable().optional()
+})
+export const noteSuggestion = noteFields.extend({
+  id: id.nullish(), owner: actionOwner.optional(), lineIds: z.array(id).nonempty()
+}).transform(({id, ...note}): NoteSuggestion => id ? { ...note, id } : note)
+export const noteRef = scope.extend({ id })
+export const undoNote = noteRef.extend({ revisionId: hash })
+export const saveNote = scope.extend({
+  note: noteFields.extend({ lineIds: z.array(id).optional() }), extractionId: hash.optional()
+})
+export const meetingJob = scope.extend({ meeting, audience: id.default('internal') })
 export const findings = z.object({
+  readNoteIds: z.array(id).optional(),
   decisions: z.array(decision),
   actions: z.array(decision.extend({ owner: actionOwner, due: id.nullable() })),
   candidates: z.array(z.discriminatedUnion('id', [
@@ -43,6 +59,7 @@ export const findings = z.object({
   preserve: z.array(span).optional()
 })
 export const reviewResult = z.object({
+  noteSuggestions: z.array(z.unknown()).optional(),
   publicCitationIds: z.array(id).max(500).optional(),
   issues: z.array(z.object({ kind: z.enum(['correction','question']), lineIds: z.array(id).nonempty(), reason: text })),
   // Optional whole-array replacements keep per-item ownership and evidence together.
@@ -58,9 +75,10 @@ export const extract = z.object({ meeting, engine: z.enum(['model', 'fixture']),
 export const change = z.discriminatedUnion('kind', [
   z.object({ kind: z.enum(['save', 'replay']), extractionId: hash, adopt: z.array(ruleId), remove: z.array(ruleId),
     audiences: z.partialRecord(ruleId, audiences).optional(), nameFrom: id.optional(), acceptReview: z.literal(true).optional() }),
+  z.object({ kind: z.literal('notes') }),
   z.object({ kind: z.literal('restore'), ruleId, sourceVersion: version, nameFrom: id.optional() })
 ])
-export const versionRequest = scope.extend({ parent: z.number().int().nonnegative().safe(), change })
+export const versionRequest = scope.extend({ parent: z.number().int().nonnegative().safe(), change, includeNotes: z.boolean().optional() })
 export const extractionRef = z.object({ extractionId: hash })
 export const jobRef = z.object({ jobId: hash })
 const reviewInput = context.extend({

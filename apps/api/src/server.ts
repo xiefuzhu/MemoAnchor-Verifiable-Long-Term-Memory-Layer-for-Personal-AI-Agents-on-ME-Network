@@ -8,9 +8,10 @@ import { Problem } from './errors.ts'
 import { extractMeeting, type Model } from './extract.ts'
 import { extractionJobs } from './jobs.ts'
 import { memoryHints } from './review.ts'
+import { notebook, notePage } from './notes.ts'
 import { lookupIdentity } from './identity.ts'
 import * as input from './input.ts'
-import type { Health, Hex, Tx } from '../../../packages/schema/index.ts'
+import type { ExtractionJob, Health, Hex, Tx } from '../../../packages/schema/index.ts'
 
 export type ServerOptions = {
   agent: Agent; model?: Model; rest?: string; webOrigin?: string; readOnly?: boolean
@@ -54,6 +55,14 @@ export function createServer(options: ServerOptions) {
   }))
   app.get('/identity', async req => lookupIdentity(input.identityQuery.parse(req.query).owner, rest))
   app.get('/history', async req => agent.history(input.scope.parse(req.query)))
+  app.get('/notes', async req => {
+    const scope = input.scope.parse(req.query)
+    return notebook(scope, await agent.verifiedHistory(scope), agent.store.localNotes(scope))
+  })
+  app.get('/note', async req => {
+    const scope = input.noteRef.parse(req.query)
+    return notePage(scope, await agent.verifiedHistory(scope), agent.store.localNotes(scope))
+  })
   app.get('/extraction', async req => agent.store.extraction(input.extractionRef.parse(req.query).extractionId))
   app.get('/operation', async req => agent.saved(input.operation.parse(req.query)))
   app.get('/receipt', async (req, reply) => {
@@ -72,17 +81,27 @@ export function createServer(options: ServerOptions) {
     agent.reviewEnabled = !!model?.reviewer
     const jobs = extractionJobs(agent, model)
     app.addHook('onClose', async () => jobs.stop())
-    for (const stage of ['extract', 'review']) {
+    app.post('/notes', async req => agent.saveNote(input.saveNote.parse(req.body)))
+    app.post('/notes/undo', async req => agent.undoNote(input.undoNote.parse(req.body)))
+    app.post('/notes/anchor', async req => {
+      const scope = input.scope.parse(req.body)
+      const parent = (await agent.verifiedHistory(scope)).length
+      return agent.version({ ...scope, parent, change: { kind:'notes' } })
+    })
+    for (const stage of ['extract', 'review', 'meetings']) {
+      const view = (job: ExtractionJob) =>
+        stage === 'meetings' && job.status === 'succeeded' ? { ...job, result: agent.store.extraction(job.extractionId) } : job
       const path = '/' + stage + '/jobs'
       app.post(path, async (req, reply) => {
-        const payload = stage === 'review' ? input.reviewRequest.parse(req.body) : input.extract.parse(req.body)
+        const payload = stage === 'meetings' ? input.meetingJob.parse(req.body)
+          : stage === 'review' ? input.reviewRequest.parse(req.body) : input.extract.parse(req.body)
         const job = await jobs.submit(payload)
-        return reply.code(job.status === 'running' ? 202 : 200).send(job)
+        return reply.code(job.status === 'running' ? 202 : 200).send(view(job))
       })
-      app.get(path, async req => jobs.get(input.jobRef.parse(req.query).jobId))
+      app.get(path, async req => view(jobs.get(input.jobRef.parse(req.query).jobId)))
       app.post(path + '/retry', async (req, reply) => {
         const job = await jobs.retry(input.jobRef.parse(req.body).jobId)
-        return reply.code(job.status === 'running' ? 202 : 200).send(job)
+        return reply.code(job.status === 'running' ? 202 : 200).send(view(job))
       })
     }
     app.post('/backup', async req => exportBackup(agent, input.backupRequest.parse(req.body)))

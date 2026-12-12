@@ -18,6 +18,29 @@ export type Findings = {
   decisions: Decision[]; actions: Action[]; candidates: Candidate[]
   restrictions?: Restriction[]; preserve?: SourceSpan[]
 }
+/** Private, editable Markdown. IDs are stable within one owner + agent. */
+export type NoteState = 'reference' | 'open' | 'done' | 'cancelled' | 'archived'
+export type NoteEdit = {
+  id?: string; title: string; body: string; state: NoteState
+  owner?: string | null; due?: string | null; lineIds?: string[]
+}
+export type NoteSuggestion = NoteEdit & { lineIds: string[] }
+export type MemoryNote = NoteEdit & {
+  id: string; revisionId: Hex; undoOf?: Hex; version: number | null; meetingId?: string; recordedAt: string
+}
+export type NoteSummary = Omit<MemoryNote, 'body' | 'lineIds'>
+export type Notebook = Scope & {
+  version: number; root: Hex; index: string; entries: NoteSummary[]; reminders: NoteSummary[]; localEdits: number
+}
+export type NotePage = Scope & {
+  version: number; root: Hex; note: MemoryNote; markdown: string
+  history: { note: MemoryNote; sources: Line[]; root: Hex | null; txHash: Hex | null }[]
+}
+export type SaveNoteRequest = Scope & { note: NoteEdit; extractionId?: Hex }
+export type MeetingRequest = Scope & { meeting: Meeting; audience?: string }
+export type MeetingNotes = {
+  saved: NoteSummary[]; reminders: NoteSummary[]; pending: NoteSuggestion[]
+}
 export type ReviewContext = Scope & { version: number; audience: string }
 export type ExtractRequest = { meeting: Meeting; engine: 'model' | 'fixture'; context?: ReviewContext }
 export type DraftEdit = { body?: string; citationIds?: string[]; exceptNameFrom?: string }
@@ -29,29 +52,35 @@ export type Review = ReviewContext & {
   proposalDraft?: Draft; relaxed?: Restriction[]
   /** Public evidence selected for this copy. Internal sourceLineIds remain independent. */
   publicCitationIds?: string[]
+  /** Only selected topic pages were opened. The meeting workflow saves clear updates locally. */
+  readNoteIds?: string[]; noteSuggestions?: NoteSuggestion[]
   status: 'pass' | 'revised' | 'needs_review'; issues: ReviewIssue[]
 }
 export type CandidateIssue = { lineId: string; id: RuleId; code: 'SOURCE_NOT_FOUND' | 'NAME_NOT_IN_SOURCE' | 'SAME_NAME' }
 export type Extraction = Findings & ExtractRequest & {
-  extractionId: Hex; candidateIssues?: CandidateIssue[]; producer?: string; review?: Review
+  extractionId: Hex; candidateIssues?: CandidateIssue[]; producer?: string; readNoteIds?: string[]; review?: Review
 }
 export type ExtractionJob = { stage: 'extract' | 'review'; jobId: Hex; startedAt: string; timeoutMs: number } & (
   | { status: 'running' }
   | { status: 'succeeded'; extractionId: Hex; finishedAt: string }
   | { status: 'failed'; error: ApiError; finishedAt: string }
 )
+/** A successful one-step job includes everything needed to render the result. */
+export type MeetingJob = Exclude<ExtractionJob, { status: 'succeeded' }>
+  | (Extract<ExtractionJob, { status: 'succeeded' }> & { result: Extraction; notes: MeetingNotes })
 export type Revision = { kind: 'save' | 'replay'; extractionId: Hex; adopt: RuleId[]; remove: RuleId[]
     audiences?: Partial<Record<RuleId, string[]>>; nameFrom?: string; acceptReview?: true }
+  | { kind: 'notes' }
   | { kind: 'restore'; ruleId: RuleId; sourceVersion: number; nameFrom?: string }
-export type VersionRequest = Scope & { parent: number; change: Revision }
+export type VersionRequest = Scope & { parent: number; change: Revision; includeNotes?: boolean }
 export type Version = {
-  version: number; root: Hex; txHash: Hex; rules: Rule[]; change: Revision
+  version: number; root: Hex; txHash: Hex; rules: Rule[]; change: Revision; noteChanges?: NoteSummary[]
 }
 export type Tx = { from: Hex; to: Hex; data: Hex; value: '0x0' }
 export type Prepared = {
   operationId: Hex; version: number; root: Hex; chainId: number; tx: Tx; summary: string
 }
-export type VersionDraft = Prepared & { rules: Rule[]; parent: number }
+export type VersionDraft = Prepared & { rules: Rule[]; parent: number; noteChanges?: MemoryNote[] }
 export type Citation = { lineId: string; quote: string }
 export type Draft = { body: string; citations: Citation[] }
 export type PreviewRequest = ReviewRequest & { reviewDecision?: ReviewDecision }
@@ -76,7 +105,7 @@ export type Confirmation =
   | { status: 'anchored'; operationId: Hex; version: Version }
   | { status: 'delivered'; operationId: Hex; receipt: Receipt }
 export type SavedOperation = Confirmation
-  | { status: 'draft'; kind: 'version'; operationId: Hex; version: number; root: Hex; rules: Rule[]; change: Revision }
+  | { status: 'draft'; kind: 'version'; operationId: Hex; version: number; root: Hex; rules: Rule[]; change: Revision; noteChanges?: MemoryNote[] }
   | { status: 'draft'; kind: 'approval'; operationId: Hex; preview: Preview }
 export type History = Scope & { head: number | null; versions: Version[]; inbox: Receipt[] }
 export type Backup = {
@@ -111,6 +140,14 @@ export type Routes = {
   'GET /health': [undefined, Health]
   'GET /identity': [{ owner: Hex | `me1${string}` }, Identity]
   'GET /history': [Scope, History]
+  'GET /notes': [Scope, Notebook]
+  'GET /note': [Scope & { id: string }, NotePage]
+  'POST /notes': [SaveNoteRequest, NotePage]
+  'POST /notes/undo': [Scope & { id: string; revisionId: Hex }, NotePage]
+  'POST /notes/anchor': [Scope, VersionDraft]
+  'POST /meetings/jobs': [MeetingRequest, MeetingJob]
+  'GET /meetings/jobs': [{ jobId: Hex }, MeetingJob]
+  'POST /meetings/jobs/retry': [{ jobId: Hex }, MeetingJob]
   'GET /extraction': [{ extractionId: Hex }, Extraction]
   'GET /operation': [ApprovalRequest, SavedOperation]
   'GET /receipt': [ApprovalRequest, Receipt]

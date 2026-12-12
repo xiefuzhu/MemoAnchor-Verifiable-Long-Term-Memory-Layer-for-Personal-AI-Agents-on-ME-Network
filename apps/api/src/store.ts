@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { Hex, Scope, Extraction, Receipt, Confirmation } from '../../../packages/schema/index.ts'
 import type { Anchored, Pending } from './memory.ts'
+import type { NoteEvent } from './notes.ts'
 import { Problem } from './errors.ts'
 import { hashOf } from './hashing.ts'
 
@@ -17,6 +18,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS versions (
         scope TEXT NOT NULL, version INTEGER NOT NULL, json TEXT NOT NULL,
         PRIMARY KEY (scope,version)
+      );
+      CREATE TABLE IF NOT EXISTS local_notes (
+        scope TEXT NOT NULL, revision TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(scope,revision)
       );
       CREATE TABLE IF NOT EXISTS pending (
         scope TEXT NOT NULL, op TEXT NOT NULL, json TEXT NOT NULL, confirmation TEXT,
@@ -73,9 +77,20 @@ export class Store {
       throw e
     }
   }
+  localNotes(scope: Scope) {
+    return this.db.prepare('SELECT json FROM local_notes WHERE scope=? ORDER BY rowid').all(key(scope)).map(parse<NoteEvent>)
+  }
+  appendNote(scope: Scope, event: NoteEvent) {
+    this.db.prepare('INSERT INTO local_notes VALUES (?,?,?)').run(key(scope), event.note.revisionId, JSON.stringify(event))
+  }
   saveVersion(scope: Scope, v: Anchored) {
     this.db.prepare('INSERT OR REPLACE INTO versions VALUES (?,?,?)').run(key(scope), v.version, JSON.stringify(v))
     if (v.evidence) this.saveExtraction(v.evidence)
+    // Edits made while a wallet was open are independent of this transaction.
+    if (v.notes?.length) {
+      const anchored = this.db.prepare('DELETE FROM local_notes WHERE scope=? AND revision=?')
+      for (const { note } of v.notes) anchored.run(key(scope), note.revisionId)
+    }
   }
   complete(scope: Scope, result: Exclude<Confirmation, {status: 'pending'}>, version?: Anchored) {
     return this.transaction(() => {

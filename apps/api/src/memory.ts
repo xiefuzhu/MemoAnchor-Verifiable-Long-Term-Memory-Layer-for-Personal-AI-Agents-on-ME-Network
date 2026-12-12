@@ -6,10 +6,11 @@ import { canonical, hashOf, merkle, nonce } from './hashing.ts'
 import { aliasKey, disclosureFor, renameFor } from './disclosure.ts'
 import { sources } from './sources.ts'
 import { conflict } from './errors.ts'
+import { changes, noteSummary, type NoteEvent } from './notes.ts'
 
 export type Snapshot = Scope & {
   version: number; parentRoot: Hex; change: Revision; rules: Rule[]
-  operationId: Hex; salt: Hex; evidence: Extraction | null
+  operationId: Hex; salt: Hex; evidence: Extraction | null; notes?: NoteEvent[]
 }
 export type PendingVersion = Snapshot & { root: Hex }
 export type Anchored = PendingVersion & { txHash: Hex }
@@ -17,7 +18,9 @@ export type PendingApproval = { publication: Publication; salt: Hex; digest: Hex
 export type Pending = { action:'version'; data: PendingVersion } | { action:'approval'; data: PendingApproval }
 
 export function publicVersion(v: Anchored): Version {
-  return { version: v.version, root: v.root, txHash: v.txHash, rules: v.rules, change: v.change }
+  const notes = changes(v.notes ?? [], v.version)
+  return { version: v.version, root: v.root, txHash: v.txHash, rules: v.rules, change: v.change,
+    ...(notes.length ? { noteChanges: notes.map(noteSummary) } : {}) }
 }
 
 export function reconstructRoot(snapshot: Snapshot): Hex {
@@ -26,12 +29,14 @@ export function reconstructRoot(snapshot: Snapshot): Hex {
   return merkle([
     hashOf('metadata', metadata),
     hashOf('source', [salt, evidence]),
-    ...rules.map(rule => hashOf('rule', [salt, rule]))
+    ...rules.map(rule => hashOf('rule', [salt, rule])),
+    ...(snapshot.notes ?? []).map(event => hashOf('note', [salt, event]))
   ])
 }
 
 export function applyRules(change: Revision, history: Anchored[], evidence: Extraction | null): Rule[] {
   let rules = [...history.at(-1)?.rules ?? []]
+  if (change.kind === 'notes') return rules
   const nameFrom = change.nameFrom && aliasKey(change.nameFrom)
   const matches = (r: Candidate, key: RuleId) => r.id === key &&
     (r.id !== 'publicName' || !nameFrom || aliasKey(r.from) === nameFrom)
@@ -86,14 +91,14 @@ export function applyRules(change: Revision, history: Anchored[], evidence: Extr
   return rules.sort((a,b) => keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0)
 }
 
-export function buildVersion(req: VersionRequest, history: Anchored[], evidence: Extraction | null): PendingVersion {
+export function buildVersion(req: VersionRequest, history: Anchored[], evidence: Extraction | null, notes: NoteEvent[] = []): PendingVersion {
   const prev = history.at(-1)
   if (req.parent !== (prev?.version ?? 0)) conflict('SYNC_REQUIRED', 'Load the verified current memory before making changes.')
   const rules = applyRules(req.change, history, evidence)
-  if (canonical(rules) === canonical(prev?.rules ?? [])) conflict('UNCHANGED', 'No preference changed.')
+  if (!notes.length && canonical(rules) === canonical(prev?.rules ?? [])) conflict('UNCHANGED', 'No memory changed.')
   const snapshot: Snapshot = {
     owner: req.owner, agentId: req.agentId, version: req.parent + 1, change: req.change,
-    operationId: nonce(), salt: nonce(), parentRoot: prev?.root ?? zeroHash, rules, evidence
+    operationId: nonce(), salt: nonce(), parentRoot: prev?.root ?? zeroHash, rules, evidence, ...(notes.length ? { notes } : {})
   }
   return { ...snapshot, root: reconstructRoot(snapshot) }
 }

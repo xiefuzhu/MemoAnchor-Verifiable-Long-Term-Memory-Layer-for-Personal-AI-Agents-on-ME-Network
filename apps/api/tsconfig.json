@@ -17,6 +17,7 @@
     "src",
     "scripts",
     "test",
-    "../../packages/schema"
+    "../../packages/schema",
+    "../../packages/meeting-client"
   ]
 }
