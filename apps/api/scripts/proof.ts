@@ -35,5 +35,9 @@ assert.deepEqual(rows.map(r => [r.height, r.blockHash, r.gasUsed]), [
   [deploymentBlock, record.deploymentBlockHash, record.deployGasUsed],
   [proof.blockNumber, record.writeBlockHash, record.writeGasUsed]
 ])
-for (const row of rows) console.log('ME Hub', row.height, row.time, row.feeTestMEC, 'test MEC', row.source)
+for (const [i, row] of rows.entries()) {
+  const { chargedUmec, refundedUmec, feeTestMEC } = row
+  assert.deepEqual({ chargedUmec, refundedUmec, feeTestMEC }, i === 0 ? record.deployFee : record.anchorFee)
+  console.log('ME Hub', row.height, row.time, feeTestMEC, 'test MEC after refund', row.source)
+}
 console.log('Verified signed connectivity anchor', proof.readBack)

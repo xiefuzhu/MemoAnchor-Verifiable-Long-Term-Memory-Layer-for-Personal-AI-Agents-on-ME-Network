@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { formatEther, type Hex, type PublicClient } from 'viem'
+import { formatUnits, type Hex, type PublicClient } from 'viem'
+import { toMe } from '../src/identity.ts'
 
 const rpc = 'https://beta-hub-26657.explorer-testnet.me'
 const rest = 'https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/'
@@ -20,6 +21,23 @@ const matches = (result: Result, evmHash: string) =>
   result.events.some(event => event.type === 'ethereum_tx' &&
     event.attributes.some(a => a.key === 'ethereumTxHash' && a.value === evmHash))
 
+// These registry calls send zero value. On ME Hub the initial fee and refund
+// settle in whole umec (8 decimals), while EVM gas arithmetic uses 18 decimals.
+function registryFee(result: Result, sender: string) {
+  let charged = 0n, refunded = 0n
+  for (const e of result.events) {
+    const attributes = Object.fromEntries(e.attributes.map(a => [a.key, a.value]))
+    if (e.type === 'tx' && attributes.fee && /^\d+umec$/.test(attributes.fee)) {
+      charged += BigInt(attributes.fee.slice(0, -4))
+    }
+    if (e.type === 'transfer' && attributes.recipient === sender && /^\d+umec$/.test(attributes.amount)) {
+      refunded += BigInt(attributes.amount.slice(0, -4))
+    }
+  }
+  assert(charged > 0n && refunded <= charged, 'Missing ME Hub fee or invalid refund')
+  return { chargedUmec: String(charged), refundedUmec: String(refunded), feeTestMEC: formatUnits(charged - refunded, 8) }
+}
+
 // Tendermint and EVM identify the same write by different hashes. Resolve the
 // transaction at its actual block index. Keep the public REST view as a fallback.
 export async function checkHub(client: PublicClient, evmHash: Hex, knownId?: string) {
@@ -28,12 +46,7 @@ export async function checkHub(client: PublicClient, evmHash: Hex, knownId?: str
   const height = String(receipt.blockNumber)
   const blockHash = receipt.blockHash
   const gasUsed = String(receipt.gasUsed)
-  // Ethermint can omit effectiveGasPrice from a legacy receipt.
-  const [block, gasPrice] = await Promise.all([
-    client.getBlock({ blockNumber: receipt.blockNumber }),
-    receipt.effectiveGasPrice ?? client.getTransaction({ hash: evmHash }).then(tx => tx.gasPrice)
-  ])
-  assert(typeof gasPrice === 'bigint', 'Missing mined gas price')
+  const block = await client.getBlock({ blockNumber: receipt.blockNumber })
   assert.equal(block.hash, blockHash)
   const data = await Promise.all([
     read(rpc + '/block?height=' + height), read(rpc + '/block_results?height=' + height)
@@ -68,7 +81,7 @@ export async function checkHub(client: PublicClient, evmHash: Hex, knownId?: str
   assert(matches(result, evmHash))
   return {
     height, blockHash, time: new Date(Number(block.timestamp) * 1000).toISOString(),
-    evmHash, hubHash: id, gasUsed, feeTestMEC: formatEther(receipt.gasUsed * gasPrice),
+    evmHash, hubHash: id, gasUsed, ...registryFee(result, toMe(receipt.from)),
     source, url: rest + id
   }
 }
