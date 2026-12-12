@@ -20,6 +20,7 @@
     "me:check": "node scripts/network.ts",
     "me:simulate": "node scripts/simulate.ts",
     "me:deploy": "node scripts/deploy.ts",
+    "me:probe": "node scripts/probe.ts",
     "me:verify": "node scripts/verify.ts"
   },
   "dependencies": {

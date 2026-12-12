@@ -22,4 +22,10 @@ Run `npm run me:check -- 0xYOUR_ADDRESS` first. The EVM signing account must be 
 
 Run `npm run me:deploy -- 0xYOUR_ADDRESS` to estimate gas and write an unsigned deployment descriptor under `.local/`. In the signing application, check the chain and account, then request the descriptor's `method` and `params` through the connected provider. The wallet must confirm. Set `ME_REGISTRY` to the resulting contract address and run `npm run me:check` again. It compares the on-chain runtime bytecode with the pinned artifact.
 
-The application returns a prepared transaction for each version and approval. Confirm only after inspecting the summary and the wallet request. No route accepts a seed phrase or private key. Record the chain ID, contract, deployment hash and successful write receipts separately from local test evidence.
+## First signed write
+
+1. Run `npm run me:probe -- 0xOWNER DEPLOYMENT_HASH` to check the sender, creation code and deployed runtime. It writes a request for a fresh connectivity agent, separate from the meeting demo. Keep this request until it is confirmed.
+2. After checking the network and fees, send the saved request's method and params through the wallet. The API never asks for signing keys. Record the hash.
+3. Run `npm run me:probe -- 0xOWNER DEPLOYMENT_HASH WRITE_HASH`. This verifies the exact sender, destination, calldata, event and root read-back. Keep the resulting local evidence JSON for the English submission.
+
+The application returns a prepared transaction for each version and approval. Confirm only after inspecting the summary and the wallet request. Record the chain ID, contract, deployment hash and successful write receipts separately from local test evidence.
