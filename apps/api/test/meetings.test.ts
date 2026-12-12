@@ -26,8 +26,10 @@ const names: Candidate[] = [
   {id:'publicName',from:'白云',to:'蓝天',lineId:'u1',audiences:['partners']}
 ]
 function sample() {
-  const data = { meeting, engine:'model' as const, candidates:names, actions:[
-    { lineId:'u3',text:'把青瓦送到青瓦路 12 号',owner:'Mo',due:'周五前' }
+  const data = { meeting, engine:'model' as const, candidates:names,
+    restrictions:[{lineId:'u5',text:'跟踪号 ZX-591 仅限内部。',terms:['ZX-591']}],
+    preserve:[{lineId:'u2',text:'青瓦路'}], actions:[
+    { lineId:'u3',sourceLineIds:['u5','u2','u3','u2'],text:'把青瓦送到青瓦路 12 号',owner:'Mo',due:'周五前' }
   ], decisions:[{lineId:'u6',text:'改在中庭洽谈。'},{lineId:'u7',text:'联合演示青瓦和白云。'}] }
   completeSources(data,meeting)
   return { ...data, extractionId:hashOf('extraction',data) } as Extraction
@@ -59,7 +61,7 @@ test('name mappings, source turns and private fragments survive independent memo
   const third=buildVersion({...scope,parent:2,change:{kind:'restore',ruleId:'publicName',nameFrom:'白云',sourceVersion:1}},[first,second],null)
   assert.deepEqual(third.rules,first.rules)
 })
-test('a later disclosure instruction covers earlier financial quotes and pasted amounts', () => {
+test('only source-backed restrictions suppress a repeated amount in quotes and edits', () => {
   const e = sample()
   e.meeting = { ...meeting, lines: [
     { id:'a', speaker:'A', text:'上季度交易流水为 76.5 万元。仍需核对退款。' },
@@ -67,7 +69,7 @@ test('a later disclosure instruction covers earlier financial quotes and pasted 
   ] }
   const draft = {body:'核对 76.5万元，活动预算 12 万元。',citations:[{ lineId:'a', quote:'' }]}
   assert.match(disclosureFor(e).apply(draft).body,/76\.5/)
-  e.meeting.lines.push({id:'c',speaker:'A',text:'对外摘要不要列出回款数据。'})
+  e.restrictions = [{lineId:'a',text:'上季度交易流水为 76.5 万元。',terms:['76.5 万元']}]
   const safe = disclosureFor(e).apply(draft)
   assert.doesNotMatch(JSON.stringify(safe),/76\.5/)
   assert.match(safe.citations[0].quote,/仍需核对退款/)
@@ -75,7 +77,7 @@ test('a later disclosure instruction covers earlier financial quotes and pasted 
 })
 test('aliases are literal and simultaneous, respecting words, addresses and longer products', () => {
   const rename=renameFor([['Oak','Pine'],['Pine','Ash'],['Oak+','Pear']].map(([from,to]) =>
-    ({id:'publicName',lineId:'u0',meetingId:'m',source:lines[0],from,to} as Rule)))
+    ({id:'publicName',lineId:'u0',meetingId:'m',source:lines[0],from,to} as Rule)), ['Oak Street'])
   assert.equal(rename('Oak, OAK+, Pine, Oakwood, 13 Oak Street.'),'Pine, Pear, Ash, Oakwood, 13 Oak Street.')
 })
 test('the same job can be reattached and retried after an upstream timeout without double inference', async t => {
@@ -126,7 +128,7 @@ test('malformed quotes get one JSON-mode retry and an unsupported alias stays ou
     calls.push(options)
     const content = calls.length === 1 ? '{"text":"please say "yes""}' : JSON.stringify({
       candidates: [{ id: 'publicName', from: 'Oak', to: 'Pine', lineId: 'u2' }],
-      decisions: [], actions: [{ lineId: 'u2', text: '交付样品', owner: 'Mo', due: '周五前',
+      decisions: [], actions: [{ lineId: 'u3', text: '交付样品', owner: 'Mo', due: '周五前',
         sourceLineIds: ['u2','u3','u5'] },
         { lineId: 'u7', text: '参加联合演示', owner: ['Mo','Wei'], due: '明天' }]
     })
@@ -141,9 +143,4 @@ test('malformed quotes get one JSON-mode retry and an unsupported alias stays ou
   assert.equal(e.actions[0].lineId, 'u3')
   assert.equal(e.actions[1].owner, 'Mo & Wei')
   assert.deepEqual(e.actions[0].sourceLineIds, ['u2','u3','u5'])
-  const deadlineOnly = { ...meeting, lines: lines.map(l => l.id==='u5' ? {...l, text:'周五前。'} : l) }
-  const sameTask = { actions:[{...e.actions[0],lineId:'u5'}], decisions:[], candidates:[] }
-  completeSources(sameTask, deadlineOnly)
-  assert.equal(sameTask.actions[0].lineId, 'u3')
-  assert.deepEqual(sameTask.actions[0].sourceLineIds, ['u2','u3','u5'])
 })

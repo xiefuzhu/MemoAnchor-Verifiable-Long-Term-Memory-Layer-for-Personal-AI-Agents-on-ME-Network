@@ -1,6 +1,6 @@
 import { zeroHash, type Hex } from 'viem'
 import type {
-  Candidate, Disclosure, RuleId, Draft, Extraction, Preview, PreviewRequest, Publication, Revision, Rule, Scope, Version, VersionRequest
+  Candidate, Disclosure, RuleId, Draft, DraftEdit, Extraction, Preview, PreviewRequest, Publication, Revision, Rule, Scope, Version, VersionRequest
 } from '../../../packages/schema/index.ts'
 import { canonical, hashOf, merkle, nonce } from './hashing.ts'
 import { aliasKey, disclosureFor, renameFor } from './disclosure.ts'
@@ -13,7 +13,7 @@ export type Snapshot = Scope & {
 }
 export type PendingVersion = Snapshot & { root: Hex }
 export type Anchored = PendingVersion & { txHash: Hex }
-export type PendingApproval = { publication: Publication; salt: Hex; digest: Hex; disclosure?: Disclosure }
+export type PendingApproval = { publication: Publication; salt: Hex; digest: Hex; disclosure?: Disclosure; needsDecision?: true }
 export type Pending = { action:'version'; data: PendingVersion } | { action:'approval'; data: PendingApproval }
 
 export function publicVersion(v: Anchored): Version {
@@ -115,7 +115,7 @@ function render(extraction: Extraction, grouped: boolean): Draft {
 
 export const approvalDigest = (publication: Publication, salt: Hex) => hashOf('publication', [salt, publication])
 
-function selectRules(version: Anchored, audience: string) {
+export function selectRules(version: Anchored, audience: string) {
   return version.rules.filter(rule => !rule.audiences || rule.audiences.includes(audience.trim().toLowerCase()))
 }
 
@@ -130,12 +130,12 @@ export function savedPreview(pending: PendingApproval, version: Anchored, extrac
     conflict('PREVIEW_MISMATCH', 'Rebuild this draft from the saved memory.')
   }
   const applied = [...new Set(selectRules(version, publication.audience).map(r => r.id))]
-  return { ...publication, applied, ...editorialNotes(pending.disclosure), internal: render(extraction, applied.includes('groupByOwner')), digest }
+  return { ...publication, applied, ...editorialNotes(pending.disclosure),
+    ...(extraction.review ? { review: extraction.review } : {}), ...(pending.needsDecision ? { needsDecision: true as const } : {}),
+    internal: render(extraction, applied.includes('groupByOwner')), digest }
 }
 
-export function buildPreview(req: PreviewRequest, version: Anchored, extraction: Extraction) {
-  const { edit, ...context } = req
-  const rules = selectRules(version, req.audience)
+export function projectDraft(extraction: Extraction, rules: Rule[], edit?: DraftEdit) {
   const applied = [...new Set(rules.map(r => r.id))]
   const grouped = applied.includes('groupByOwner')
   const internal = render(extraction, grouped)
@@ -150,7 +150,7 @@ export function buildPreview(req: PreviewRequest, version: Anchored, extraction:
   }) ?? visible.citations
   const body = edit?.body ?? visible.body
   const safe = policy.apply({ body, citations })
-  const rename = renameFor(rules)
+  const rename = renameFor(rules, extraction.preserve?.map(s => s.text))
   const publish = (s: string) => policy.clean(rename(s))
   const draft = { body: publish(safe.body), citations: safe.citations.map(c => ({ ...c, quote: publish(c.quote) })) }
   const linked = new Set(draft.citations.map(c => c.lineId))
@@ -160,11 +160,24 @@ export function buildPreview(req: PreviewRequest, version: Anchored, extraction:
     bodyEdited: edit?.body !== undefined,
     bodyFiltered: safe.body !== body || (edit?.body === undefined && visible.body !== internal.body)
   }
+  return { internal, applied, disclosure, draft }
+}
+
+export function buildPreview(req: PreviewRequest, version: Anchored, extraction: Extraction) {
+  const { edit, acceptReview, ...context } = req
+  const { review } = extraction
+  if (review && (review.owner !== req.owner || review.agentId !== req.agentId ||
+      review.version !== req.version || review.root !== version.root || review.audience !== req.audience ||
+      review.editHash !== (edit ? hashOf('review-edit', edit) : undefined))) {
+    conflict('REVIEW_OUTDATED', 'Review the original proposal with the current memory, audience and edits.')
+  }
+  const { internal, applied, disclosure, draft } = projectDraft(extraction, selectRules(version, req.audience), edit)
+  const decision = review?.status === 'needs_review' && !acceptReview ? { needsDecision: true as const } : {}
   const publication: Publication = {
     ...context, root: version.root, operationId: nonce(), draft
   }
   const salt = nonce()
   const digest = approvalDigest(publication, salt)
-  const preview: Preview = { ...publication, internal, applied, ...editorialNotes(disclosure), digest }
-  return { preview, pending: { publication, salt, digest, disclosure } }
+  const preview: Preview = { ...publication, internal, applied, ...editorialNotes(disclosure), digest, ...(review ? { review } : {}), ...decision }
+  return { preview, pending: { publication, salt, digest, disclosure, ...decision } }
 }

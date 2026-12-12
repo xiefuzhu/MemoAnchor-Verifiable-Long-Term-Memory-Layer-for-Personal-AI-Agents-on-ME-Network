@@ -13,17 +13,31 @@ export type Decision = { text: string; lineId: string; sourceLineIds?: string[] 
 export type Action = Decision & { owner: string | null; due: string | null }
 /** A verbatim confidential clause and its sensitive tokens, kept on the authoring side. */
 export type Restriction = { lineId: string; text: string; terms?: string[] }
-export type Findings = { decisions: Decision[]; actions: Action[]; candidates: Candidate[]; restrictions?: Restriction[] }
-export type ExtractRequest = { meeting: Meeting; engine: 'model' | 'fixture' }
-export type CandidateIssue = { lineId: string; id: 'publicName'; code: 'NAME_NOT_IN_SOURCE' | 'SAME_NAME' | 'UNLINKED_NAMES' }
-export type Extraction = Findings & ExtractRequest & { extractionId: Hex; candidateIssues?: CandidateIssue[] }
-export type ExtractionJob = { jobId: Hex; startedAt: string; timeoutMs: number } & (
+export type SourceSpan = { lineId: string; text: string }
+export type Findings = {
+  decisions: Decision[]; actions: Action[]; candidates: Candidate[]
+  restrictions?: Restriction[]; preserve?: SourceSpan[]
+}
+export type ReviewContext = Scope & { version: number; audience: string }
+export type ExtractRequest = { meeting: Meeting; engine: 'model' | 'fixture'; context?: ReviewContext }
+export type DraftEdit = { body?: string; citationIds?: string[] }
+export type ReviewRequest = ReviewContext & { extractionId: Hex; edit?: DraftEdit }
+export type ReviewIssue = { kind: 'correction' | 'question'; lineIds: string[]; reason: string }
+export type Review = ReviewContext & {
+  proposalId: Hex; model: string; root: Hex; editHash?: Hex
+  status: 'pass' | 'revised' | 'needs_review'; issues: ReviewIssue[]
+}
+export type CandidateIssue = { lineId: string; id: 'publicName'; code: 'NAME_NOT_IN_SOURCE' | 'SAME_NAME' }
+export type Extraction = Findings & ExtractRequest & {
+  extractionId: Hex; candidateIssues?: CandidateIssue[]; producer?: string; review?: Review
+}
+export type ExtractionJob = { stage: 'extract' | 'review'; jobId: Hex; startedAt: string; timeoutMs: number } & (
   | { status: 'running' }
   | { status: 'succeeded'; extractionId: Hex; finishedAt: string }
   | { status: 'failed'; error: ApiError; finishedAt: string }
 )
 export type Revision = { kind: 'save' | 'replay'; extractionId: Hex; adopt: RuleId[]; remove: RuleId[]
-    audiences?: Partial<Record<RuleId, string[]>>; nameFrom?: string }
+    audiences?: Partial<Record<RuleId, string[]>>; nameFrom?: string; acceptReview?: true }
   | { kind: 'restore'; ruleId: RuleId; sourceVersion: number; nameFrom?: string }
 export type VersionRequest = Scope & { parent: number; change: Revision }
 export type Version = {
@@ -36,16 +50,15 @@ export type Prepared = {
 export type VersionDraft = Prepared & { rules: Rule[]; parent: number }
 export type Citation = { lineId: string; quote: string }
 export type Draft = { body: string; citations: Citation[] }
-export type PreviewRequest = Scope & { extractionId: Hex; version: number; audience: string
-  edit?: { body?: string; citationIds?: string[] } }
-export type Publication = Omit<PreviewRequest, 'edit'> & {
+export type PreviewRequest = ReviewRequest & { acceptReview?: true }
+export type Publication = Omit<PreviewRequest, 'edit' | 'acceptReview'> & {
   root: Hex; operationId: Hex; draft: Draft
 }
 /** Editorial context. Never part of the delivered publication or signed receipt. */
 export type Disclosure = {
   filteredLineIds: string[]; missingCitationIds: string[]; bodyEdited: boolean; bodyFiltered: boolean
 }
-export type Preview = Publication & { internal: Draft; digest: Hex; applied: RuleId[]; disclosure?: Disclosure }
+export type Preview = Publication & { internal: Draft; digest: Hex; applied: RuleId[]; disclosure?: Disclosure; review?: Review; needsDecision?: true }
 export type ApprovalRequest = Scope & { operationId: Hex }
 export type ApprovalDraft = Prepared & { digest: Hex; salt: Hex }
 export type ConfirmRequest = ApprovalRequest & { txHash: Hex }
@@ -83,7 +96,7 @@ export type Verification = {
 }
 export type Identity = { address: Hex; meAddress: string; status: 'linked' | 'unlinked' | 'unavailable'; via?: 'main' | 'sub' }
 export type Health = Target & {
-  mode: 'local' | 'me'; modelConfigured: boolean; readOnly: boolean; demoOwner?: Hex
+  mode: 'local' | 'me'; modelConfigured: boolean; reviewModel?: string; readOnly: boolean; demoOwner?: Hex
 }
 export type ApiError = {
   code: string; message: string; version?: number; head?: number; rootMatches?: boolean | null
@@ -101,6 +114,9 @@ export type Routes = {
   'POST /extract/jobs': [ExtractRequest, ExtractionJob]
   'GET /extract/jobs': [{ jobId: Hex }, ExtractionJob]
   'POST /extract/jobs/retry': [{ jobId: Hex }, ExtractionJob]
+  'POST /review/jobs': [ReviewRequest, ExtractionJob]
+  'GET /review/jobs': [{ jobId: Hex }, ExtractionJob]
+  'POST /review/jobs/retry': [{ jobId: Hex }, ExtractionJob]
   'POST /versions': [VersionRequest, VersionDraft]
   'POST /backup': [BackupRequest, Backup]
   'POST /verify': [VerifyRequest, Verification]

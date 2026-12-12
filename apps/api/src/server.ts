@@ -7,6 +7,7 @@ import { exportBackup, verifyBackup, verifyBackupInput } from './backup.ts'
 import { Problem } from './errors.ts'
 import { extractMeeting, type Model } from './extract.ts'
 import { extractionJobs } from './jobs.ts'
+import { memoryHints } from './review.ts'
 import { lookupIdentity } from './identity.ts'
 import * as input from './input.ts'
 import type { Health, Hex, Tx } from '../../../packages/schema/index.ts'
@@ -49,7 +50,7 @@ export function createServer(options: ServerOptions) {
   })
   app.get('/health', async (): Promise<Health> => ({
     ...agent.chain.target, mode: options.mode ?? (local ? 'local' : 'me'), demoOwner: local?.owner,
-    modelConfigured: Boolean(model), readOnly
+    modelConfigured: Boolean(model), readOnly, ...(!readOnly && model?.reviewer ? { reviewModel: model.reviewer.name } : {})
   }))
   app.get('/identity', async req => lookupIdentity(input.identityQuery.parse(req.query).owner, rest))
   app.get('/history', async req => agent.history(input.scope.parse(req.query)))
@@ -68,19 +69,28 @@ export function createServer(options: ServerOptions) {
     return verifyBackup(agent, verifyBackupInput.parse(req.body), readOnly)
   })
   if (!readOnly) {
-    const jobs = extractionJobs(agent.store, model)
+    agent.reviewEnabled = !!model?.reviewer
+    const jobs = extractionJobs(agent, model)
     app.addHook('onClose', async () => jobs.stop())
-    app.post('/extract/jobs', async (req, reply) => {
-      const job = jobs.submit(input.extract.parse(req.body))
-      return reply.code(job.status === 'running' ? 202 : 200).send(job)
-    })
-    app.get('/extract/jobs', async req => jobs.get(input.jobRef.parse(req.query).jobId))
-    app.post('/extract/jobs/retry', async (req, reply) => {
-      const job = jobs.retry(input.jobRef.parse(req.body).jobId)
-      return reply.code(job.status === 'running' ? 202 : 200).send(job)
-    })
+    for (const stage of ['extract', 'review']) {
+      const path = '/' + stage + '/jobs'
+      app.post(path, async (req, reply) => {
+        const payload = stage === 'review' ? input.reviewRequest.parse(req.body) : input.extract.parse(req.body)
+        const job = await jobs.submit(payload)
+        return reply.code(job.status === 'running' ? 202 : 200).send(job)
+      })
+      app.get(path, async req => jobs.get(input.jobRef.parse(req.query).jobId))
+      app.post(path + '/retry', async (req, reply) => {
+        const job = await jobs.retry(input.jobRef.parse(req.body).jobId)
+        return reply.code(job.status === 'running' ? 202 : 200).send(job)
+      })
+    }
     app.post('/backup', async req => exportBackup(agent, input.backupRequest.parse(req.body)))
-    app.post('/extract', async req => agent.store.saveExtraction(await extractMeeting(input.extract.parse(req.body), model)))
+    app.post('/extract', async req => {
+      const data = input.extract.parse(req.body)
+      const memory = data.context && memoryHints(await agent.memoryFor(data.context), data.context.audience)
+      return agent.store.saveExtraction(await extractMeeting(data, model, memory))
+    })
     app.post('/versions', async req => agent.version(input.versionRequest.parse(req.body)))
     app.post('/preview', async req => agent.preview(input.previewRequest.parse(req.body)))
     app.post('/approve', async req => agent.approve(input.operation.parse(req.body)))

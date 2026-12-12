@@ -1,13 +1,13 @@
-import type { CandidateIssue, Extraction, ExtractRequest, Meeting, Findings } from '../../../packages/schema/index.ts'
+import type { CandidateIssue, Extraction, ExtractRequest, Meeting, Findings, Rule } from '../../../packages/schema/index.ts'
 import meetings from '../../../fixtures/meetings.json' with { type: 'json' }
 import examples from '../../../fixtures/extractions.json' with { type: 'json' }
 import { Problem } from './errors.ts'
 import { findings } from './input.ts'
 import { canonical, hashOf } from './hashing.ts'
 import { completeSources } from './sources.ts'
-import { aliasKey, collectRestrictions } from './disclosure.ts'
+import { aliasKey } from './disclosure.ts'
 
-export type Model = { baseURL: string; name: string; key?: string; llama?: boolean; timeoutMs?: number; signal?: AbortSignal }
+export type Model = { baseURL: string; name: string; key?: string; llama?: boolean; timeoutMs?: number; signal?: AbortSignal; reviewer?: Model }
 export const defaultTimeoutMs = 240_000
 
 const system = [
@@ -23,6 +23,9 @@ const system = [
   'Both names must literally occur in an explicit rename instruction on that line. A spelling correction, a request for full names or a reminder of an earlier rule is not a new mapping. A requirement to confirm sharing is {"id":"review","lineId":"..."}.',
   'A request to group actions by owner is {"id":"groupByOwner","lineId":"..."}. Omit unsupported rules.',
   'For explicit confidentiality instructions, add a restrictions array with {lineId,text,terms}. text is the exact private clause copied from that line, excluding any adjacent public facts. terms are exact short secrets from that clause, not labels. Keep private clauses out of decisions and actions. Omit restrictions if none.',
+  'When an alias also occurs inside a different proper name (e.g. a place or person), list the shortest unambiguous literal name under preserve as {lineId,text} copied verbatim. Keep the internal aliases in the proposed minutes. The publisher handles rendering.',
+  'Honor all explicit private lines. For a later disclosure restriction that covers earlier details, list those private fragments and terms with their own source IDs. Do not infer a permanent policy from a single exception.',
+  'Source IDs for short acceptances must include the original request and any deadline. Use the acceptance as primary, unless the owner or time is revised later. Cite both the earlier and the final turn for a correction.',
   'Never approve or share the material. Output valid JSON only. Escape double quotes inside strings or keep original typographic quotes.'
 ].join(' ')
 
@@ -105,16 +108,18 @@ const example = [
   }) }
 ]
 
-async function callModel(meeting: Meeting, model?: Model): Promise<unknown> {
+export type ActiveMemory = { audience: string; rules: Omit<Rule,'source' | 'meetingId'>[] }
+
+async function callModel(meeting: Meeting, model?: Model, memory?: ActiveMemory): Promise<unknown> {
   if (!model) throw new Problem(503, 'MODEL_UNCONFIGURED', 'Set MODEL_BASE_URL and MODEL_NAME, or select the sample explicitly.')
   if (model.llama) return localFindings(meeting, model)
   return complete(model, [
     { role: 'system', content: system }, ...example,
-    { role: 'user', content: JSON.stringify(meeting) }
+    { role: 'user', content: JSON.stringify(memory ? { meeting, activeMemory: memory } : meeting) }
   ])
 }
 
-async function complete(model: Model, messages: { role: string; content: string }[], options = {}) {
+export async function complete(model: Model, messages: { role: string; content: string }[], options = {}) {
   const url = model.baseURL.replace(/\/+$/, '') + '/chat/completions'
   const timeout = AbortSignal.timeout(model.timeoutMs ?? defaultTimeoutMs)
   const signal = model.signal ? AbortSignal.any([timeout, model.signal]) : timeout
@@ -138,7 +143,7 @@ async function complete(model: Model, messages: { role: string; content: string 
       } catch (error) {
         // Re-request malformed chat JSON once, sharing the original deadline.
         // Never guess how to edit an unescaped quote in a business decision.
-        if (jsonOnly || model.llama || !(error instanceof SyntaxError)) throw error
+        if (jsonOnly || model.llama || 'response_format' in options || !(error instanceof SyntaxError)) throw error
       }
     }
   } catch (err) {
@@ -154,6 +159,7 @@ export function referencesMatch(data: Findings, meeting: Meeting) {
   if ([...data.decisions, ...data.actions, ...data.candidates].some(row => !lines.has(row.lineId))) return false
   if ([...data.decisions, ...data.actions].some(row => row.sourceLineIds?.some(id => !lines.has(id)))) return false
   if (data.restrictions?.some(r => !lines.get(r.lineId)?.includes(r.text) || r.terms?.some(t => !r.text.includes(t)))) return false
+  if (data.preserve?.some(r => !lines.get(r.lineId)?.includes(r.text))) return false
   const unique = data.candidates.filter(c => c.id !== 'publicName')
   if (new Set(unique.map(c => c.id)).size !== unique.length) return false
   return data.candidates.every(c => {
@@ -163,14 +169,14 @@ export function referencesMatch(data: Findings, meeting: Meeting) {
   })
 }
 
-export async function extractMeeting(req: ExtractRequest, model?: Model): Promise<Extraction> {
+export async function extractMeeting(req: ExtractRequest, model?: Model, memory?: ActiveMemory): Promise<Extraction> {
   let raw: unknown
   if (req.engine === 'fixture') {
     const index = meetings.findIndex(m => canonical(m) === canonical(req.meeting))
     if (index < 0) throw new Problem(422, 'UNKNOWN_FIXTURE', 'Sample mode only accepts the unmodified fictional meetings.')
     raw = examples[index]
   } else {
-    raw = await callModel(req.meeting, model)
+    raw = await callModel(req.meeting, model, memory)
   }
   const parsed = findings.safeParse(raw)
   if (!parsed.success) {
@@ -185,13 +191,8 @@ export async function extractMeeting(req: ExtractRequest, model?: Model): Promis
     const line = req.meeting.lines.find(l => l.id === c.lineId)
     const same = aliasKey(c.from) === aliasKey(c.to)
     const together = (s: string) => s.includes(c.from) && s.includes(c.to)
-    // Two unrelated sentences mentioning a word and a label do not establish
-    // an alias. Cross-sentence renaming needs an explicit naming instruction.
-    const linked = line && (line.text.split(/[。！？!?\n]|\.\s+/u).some(together) ||
-      /替换|改称|改[为成]|称为|写成|命名|更名|\b(?:rename|replace|call it|refer to it as|instead of)\b/iu.test(line.text))
     if (!line || !together(line.text)) issues.push({ id: c.id, lineId: c.lineId, code: 'NAME_NOT_IN_SOURCE' })
     else if (same) issues.push({ id: c.id, lineId: c.lineId, code: 'SAME_NAME' })
-    else if (!linked) issues.push({ id: c.id, lineId: c.lineId, code: 'UNLINKED_NAMES' })
     else return true
     return false
   })
@@ -201,9 +202,7 @@ export async function extractMeeting(req: ExtractRequest, model?: Model): Promis
   }
   if (req.engine === 'model') {
     completeSources(data, req.meeting)
-    const restrictions = collectRestrictions(req.meeting, data.restrictions)
-    if (restrictions.length) data.restrictions = restrictions
-    else delete data.restrictions
+    data.producer = model!.name
   }
   return { ...data, extractionId: hashOf('extraction', data) }
 }

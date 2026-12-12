@@ -23,6 +23,8 @@ export const meeting = z.object({
   meetingId: id, title: text,
   lines: z.array(line).min(1).max(500).refine(lines => new Set(lines.map(l => l.id)).size === lines.length, 'Line IDs must be unique')
 })
+const context = scope.extend({ version: z.number().int().nonnegative().safe(), audience: id })
+const span = z.object({ lineId: id, text })
 const decision = z.object({ text, lineId: id, sourceLineIds: z.array(id).max(500).optional() })
 const audiences = z.array(id).nonempty()
 const candidate = z.object({ lineId: id, audiences: audiences.optional() })
@@ -37,24 +39,37 @@ export const findings = z.object({
     candidate.extend({ id: z.literal('publicName'), from: id, to: id }),
     candidate.extend({ id: z.enum(['review', 'groupByOwner']) })
   ])).default([]),
-  restrictions: z.array(z.object({ lineId: id, text, terms: z.array(id).optional() })).optional()
+  restrictions: z.array(span.extend({ terms: z.array(id).optional() })).optional(),
+  preserve: z.array(span).optional()
 })
-export const extract = z.object({ meeting, engine: z.enum(['model', 'fixture']) })
+export const reviewResult = z.object({
+  issues: z.array(z.object({ kind: z.enum(['correction','question']), lineIds: z.array(id).nonempty(), reason: text })),
+  // Optional whole-array replacements keep per-item ownership and evidence together.
+  changes: z.strictObject({
+    decisions: findings.shape.decisions.optional(),
+    actions: findings.shape.actions.optional(),
+    candidates: findings.shape.candidates.removeDefault().optional(),
+    restrictions: findings.shape.restrictions,
+    preserve: findings.shape.preserve
+  }).default({})
+})
+export const extract = z.object({ meeting, engine: z.enum(['model', 'fixture']), context: context.optional() })
 export const change = z.discriminatedUnion('kind', [
   z.object({ kind: z.enum(['save', 'replay']), extractionId: hash, adopt: z.array(ruleId), remove: z.array(ruleId),
-    audiences: z.partialRecord(ruleId, audiences).optional(), nameFrom: id.optional() }),
+    audiences: z.partialRecord(ruleId, audiences).optional(), nameFrom: id.optional(), acceptReview: z.literal(true).optional() }),
   z.object({ kind: z.literal('restore'), ruleId, sourceVersion: version, nameFrom: id.optional() })
 ])
 export const versionRequest = scope.extend({ parent: z.number().int().nonnegative().safe(), change })
 export const extractionRef = z.object({ extractionId: hash })
 export const jobRef = z.object({ jobId: hash })
-export const previewRequest = scope.extend({
-  version, extractionId: hash, audience: id,
+export const reviewRequest = context.extend({
+  extractionId: hash,
   edit: z.strictObject({
     body: z.string().max(64000).refine(s => s.trim().length > 0, 'Enter a nonempty draft.').optional(),
     citationIds: z.array(id).max(500).optional()
   }).optional()
 })
+export const previewRequest = reviewRequest.extend({ version, acceptReview: z.literal(true).optional() })
 export const operation = scope.extend({ operationId: hash })
 export const confirm = operation.extend({ txHash: hash })
 export const backupRequest = scope.extend({ version, password: z.string().min(1).max(1024) })

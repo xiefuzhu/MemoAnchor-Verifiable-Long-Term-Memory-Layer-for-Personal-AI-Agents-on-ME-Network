@@ -11,8 +11,9 @@ export function configuredModel() {
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)) {
     throw Error('MODEL_TIMEOUT_MS must be a positive timer duration in milliseconds.')
   }
-  return { baseURL: env.MODEL_BASE_URL, name: env.MODEL_NAME, key: env.MODEL_API_KEY,
-    llama: env.MODEL_FORMAT === 'llama', timeoutMs }
+  const connection = { baseURL: env.MODEL_BASE_URL, key: env.MODEL_API_KEY, timeoutMs }
+  return { ...connection, name: env.MODEL_NAME, llama: env.MODEL_FORMAT === 'llama',
+    reviewer: env.REVIEW_MODEL_NAME ? { ...connection, name: env.REVIEW_MODEL_NAME } : undefined }
 }
 export const dataDir = fileURLToPath(new URL('../.local/', import.meta.url))
 mkdirSync(dataDir, { recursive: true })
