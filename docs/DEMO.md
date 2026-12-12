@@ -4,7 +4,21 @@
 
 **Question** · Why would a genuine, unmodified meeting archive be unsafe to publish?
 
-## Set up
+## Technical recording
+
+The [English subtitle track](MemoAnchor.en.srt) follows the 3 minute 53 second technical cut. It uses synthetic English narration. All meetings are fictional. The technical cut is a walkthrough of recorded API and chain evidence. It has its own timeline, separate from the live browser shot list below.
+
+| Start | Recording | Verifiable source |
+| --- | --- | --- |
+| 00:00 | A partner draft exposes the internal name. Ada's first rule explains why. | [Transcript lines](../fixtures/meetings.json) |
+| 00:35 | Local Qwen extraction identifies Ben and Lin. The organizer replays a missed preference. | [Model evidence and previews](../fixtures/review/README.md) |
+| 00:59 | Restore only the name. Compare both public copies with one fixed extraction. | [Recorded previews](../fixtures/review/anvil/summary.json) |
+| 01:38 | A clean reader distinguishes historical, current and edited archives. | `npm run sample:review` |
+| 02:07 | Verify the two signed ME transactions. Replay the sample on the deployed registry and see the stale call revert. | `npm run me:proof` and `npm run me:sample -- 5803404` |
+| 02:50 | The local Anvil approval and inbox receipt agree. An altered delivery breaks the match. | [Approved copy](../fixtures/review/anvil/receipt.json) and [changed delivery](../fixtures/review/anvil/receipt-altered.json) |
+| 03:29 | Install the locked dependencies, repeat the checks and open the evidence guide. | [Reviewer instructions](SUBMISSION.md) |
+
+## Set up a live browser recording
 
 For a local rehearsal, open `apps/api` and run `npm run showcase`. For a real local model, configure the two local paths and run `npm run showcase:offline`. Wait for the publisher and reader URLs. Use the demo owner from `GET /health`, agent ID `release-partners`, and the sample password `public-demo-only`. This preloaded session is for inspecting the timeline and evidence. For a live creation sequence, use a different agent ID and the steps below.
 

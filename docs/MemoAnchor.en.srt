@@ -1,0 +1,236 @@
+1
+00:00:00,400 --> 00:00:03,080
+This is a genuine draft of a partner update.
+
+2
+00:00:03,320 --> 00:00:06,080
+It still exposes the private name of a launch.
+
+3
+00:00:06,320 --> 00:00:10,080
+Why would a meeting agent refuse to send an authentic draft?
+
+4
+00:00:10,520 --> 00:00:15,120
+MemoAnchor helps project leads turn
+recurring meetings into partner updates.
+
+5
+00:00:15,360 --> 00:00:19,000
+In the first meeting, Ada gives the agent a naming rule.
+
+6
+00:00:19,240 --> 00:00:23,360
+Use Autumn Release whenever Northstar
+appears in a partner update.
+
+7
+00:00:23,800 --> 00:00:26,760
+Ada also asks to review each public draft.
+
+8
+00:00:27,000 --> 00:00:30,920
+The model suggests both preferences
+with the original lines attached.
+
+9
+00:00:31,160 --> 00:00:35,360
+The organizer selects them for the
+first version of project memory.
+
+10
+00:00:35,800 --> 00:00:39,120
+We ran a local language model on the second transcript.
+
+11
+00:00:39,360 --> 00:00:43,800
+Ben will send the link by Monday. Lin will prepare the FAQ.
+
+12
+00:00:44,040 --> 00:00:47,920
+Lin agreed to the task, but never agreed to a deadline.
+
+13
+00:00:48,360 --> 00:00:51,440
+Here we deliberately replay a human editing mistake.
+
+14
+00:00:51,680 --> 00:00:56,240
+The organizer groups actions by owner
+and accidentally drops the naming rule.
+
+15
+00:00:56,480 --> 00:00:59,640
+The original draft is still open in another window.
+
+16
+00:01:00,080 --> 00:01:03,880
+Ada checks the first meeting and
+restores only the missing preference.
+
+17
+00:01:04,120 --> 00:01:08,240
+That creates version three. Grouping by owner survives.
+
+18
+00:01:08,480 --> 00:01:13,240
+We reuse the second extraction,
+so the model never rewrites the meeting.
+
+19
+00:01:13,680 --> 00:01:16,720
+Compare the same sentence in the two public drafts.
+
+20
+00:01:16,960 --> 00:01:21,040
+The corrected version uses Autumn Release
+in both the body and the citation.
+
+21
+00:01:21,280 --> 00:01:25,360
+The internal transcript keeps the words that Ada actually said.
+
+22
+00:01:25,800 --> 00:01:30,800
+The agent combines the source, revisions
+and preferences into a salted Merkle root.
+
+23
+00:01:31,040 --> 00:01:34,200
+Each root commits to its parent, wallet and agent.
+
+24
+00:01:34,440 --> 00:01:38,800
+The original words stay in the local
+database and encrypted backups.
+
+25
+00:01:39,240 --> 00:01:42,880
+A fresh reader starts with an empty database and no signing key.
+
+26
+00:01:43,120 --> 00:01:47,720
+It decrypts version two. The historical root matches exactly.
+
+27
+00:01:47,960 --> 00:01:53,840
+The registry already points to version three,
+so the reader keeps the old copy read-only.
+
+28
+00:01:54,280 --> 00:01:59,360
+Now try the second file.
+Someone edited a line and encrypted it again.
+
+29
+00:01:59,600 --> 00:02:03,400
+The password still works, but the source commitment fails.
+
+30
+00:02:03,640 --> 00:02:07,000
+The reader imports only the matching current archive.
+
+31
+00:02:07,440 --> 00:02:11,480
+Run the proof command to inspect
+the registry on the ME Hub testnet.
+
+32
+00:02:11,720 --> 00:02:17,520
+One signed transaction deployed the contract.
+Another recorded an isolated test root.
+
+33
+00:02:17,760 --> 00:02:22,880
+The verifier matches the EVM receipts
+to the corresponding Hub transactions.
+
+34
+00:02:23,320 --> 00:02:27,160
+Now we replay the recorded meeting
+against that deployed contract.
+
+35
+00:02:27,400 --> 00:02:32,040
+A read-only network call uses all three
+roots and both publication digests.
+
+36
+00:02:32,280 --> 00:02:36,120
+The temporary caller leaves no meeting history on the network.
+
+37
+00:02:36,560 --> 00:02:42,040
+The old preview still requests version two.
+Its operation has never been used.
+
+38
+00:02:42,280 --> 00:02:45,720
+The contract compares two with three and rejects the request.
+
+39
+00:02:45,960 --> 00:02:50,840
+This is a read-only call. There is no failed transaction or fee.
+
+40
+00:02:51,280 --> 00:02:54,520
+The correct version passes the same network simulation.
+
+41
+00:02:54,760 --> 00:02:58,600
+For the signed meeting example, we return to a local chain.
+
+42
+00:02:58,840 --> 00:03:03,880
+The approval binds the exact text, quotes, audience and version.
+
+43
+00:03:04,320 --> 00:03:07,800
+Here is the copy exported from the local partner inbox.
+
+44
+00:03:08,040 --> 00:03:11,440
+Retrying confirmation still creates just one delivery.
+
+45
+00:03:11,680 --> 00:03:17,360
+The approval event proves what was authorized.
+The application records delivery.
+
+46
+00:03:17,800 --> 00:03:21,320
+The reader checks the approved text
+and delivered text separately.
+
+47
+00:03:21,560 --> 00:03:24,720
+Now we change only the delivered quote and check again.
+
+48
+00:03:24,960 --> 00:03:29,440
+The approval still matches. The delivered copy fails.
+
+49
+00:03:29,880 --> 00:03:33,800
+Start in the API directory and install the locked dependencies.
+
+50
+00:03:34,040 --> 00:03:37,560
+Run the meeting review, then inspect the live contract.
+
+51
+00:03:37,800 --> 00:03:42,280
+You can repeat both checks without
+a model, wallet or test tokens.
+
+52
+00:03:42,720 --> 00:03:45,760
+A genuine historical record can preserve a mistake.
+
+53
+00:03:46,000 --> 00:03:49,400
+Keep the evidence. Restore the missing rule.
+
+54
+00:03:49,640 --> 00:03:53,400
+Then let the current version decide which draft can be approved.
