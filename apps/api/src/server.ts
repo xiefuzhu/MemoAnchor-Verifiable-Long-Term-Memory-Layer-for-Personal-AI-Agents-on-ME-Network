@@ -1,0 +1,83 @@
+import Fastify from 'fastify'
+import { BaseError } from 'viem'
+import { ZodError } from 'zod'
+import { Agent } from './agent.ts'
+import { verifyReceipt, verifyReceiptInput } from './receipt.ts'
+import { exportBackup, verifyBackup, verifyBackupInput } from './backup.ts'
+import { Problem } from './errors.ts'
+import { extractMeeting, type Model } from './extract.ts'
+import { lookupIdentity } from './identity.ts'
+import * as input from './input.ts'
+import type { Health, Hex, Tx } from '../../../packages/schema/index.ts'
+
+export type ServerOptions = {
+  agent: Agent; model?: Model; rest?: string; webOrigin?: string; readOnly?: boolean
+  mode?: Health['mode']
+  local?: { owner: Hex; send: (tx: Tx) => Promise<Hex> }
+}
+
+export function createServer(options: ServerOptions) {
+  const { agent, model, rest, local, readOnly = false } = options
+  const app = Fastify({ bodyLimit: 16 * 1024 * 1024, logger: false })
+  const allowed = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', options.webOrigin])
+  app.addHook('onRequest', async (req, reply) => {
+    const origin = req.headers.origin
+    if (origin) {
+      if (!allowed.has(origin)) throw new Problem(403, 'ORIGIN', 'Unexpected browser origin.')
+      reply.header('Access-Control-Allow-Origin', origin).header('Vary', 'Origin')
+        .header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        .header('Access-Control-Allow-Headers', 'Content-Type')
+    }
+    if (req.method === 'OPTIONS') return reply.code(204).send()
+  })
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof Problem) {
+      return reply.code(error.status).send({ code: error.code, message: error.message, ...error.details })
+    }
+    if (error instanceof ZodError) {
+      const issue = error.issues[0]
+      return reply.code(400).send({ code: 'INPUT', message: issue.path.join('.') + ' ' + issue.message })
+    }
+    if (error instanceof BaseError) {
+      return reply.code(503).send({ code: 'CHAIN_UNAVAILABLE', message: 'Cannot read the configured network. Keep the draft.' })
+    }
+    const status = (error as {statusCode?:number}).statusCode
+    if (status && status < 500) return reply.code(status).send({ code: 'REQUEST', message: 'Check JSON format and size.' })
+    console.error('Local error:', error instanceof Error ? error.name : 'unknown')
+    return reply.code(500).send({ code: 'INTERNAL', message: 'Unable to process the local request.' })
+  })
+  app.get('/health', async (): Promise<Health> => ({
+    ...agent.chain.target, mode: options.mode ?? (local ? 'local' : 'me'), demoOwner: local?.owner,
+    modelConfigured: Boolean(model), readOnly
+  }))
+  app.get('/identity', async req => lookupIdentity(input.identityQuery.parse(req.query).owner, rest))
+  app.get('/history', async req => agent.history(input.scope.parse(req.query)))
+  app.get('/extraction', async req => agent.store.extraction(input.extractionRef.parse(req.query).extractionId))
+  app.get('/operation', async req => agent.saved(input.operation.parse(req.query)))
+  app.get('/receipt', async (req, reply) => {
+    const op = input.operation.parse(req.query)
+    const receipt = agent.store.receipt(op, op.operationId)
+    reply.header('Content-Disposition', 'attachment; filename="memoanchor-' + op.operationId + '.json"')
+    return receipt
+  })
+  app.post('/verify', async req => {
+    if (req.body && typeof req.body === 'object' && 'receipt' in req.body) {
+      return verifyReceipt(agent.chain, verifyReceiptInput.parse(req.body))
+    }
+    return verifyBackup(agent, verifyBackupInput.parse(req.body), readOnly)
+  })
+  if (!readOnly) {
+    app.post('/backup', async req => exportBackup(agent, input.backupRequest.parse(req.body)))
+    app.post('/extract', async req => agent.store.saveExtraction(await extractMeeting(input.extract.parse(req.body), model)))
+    app.post('/versions', async req => agent.version(input.versionRequest.parse(req.body)))
+    app.post('/preview', async req => agent.preview(input.previewRequest.parse(req.body)))
+    app.post('/approve', async req => agent.approve(input.operation.parse(req.body)))
+    app.post('/confirm', async req => agent.confirm(input.confirm.parse(req.body)))
+    if (local) app.post('/dev/send', async req => {
+      const op = input.operation.parse(req.body)
+      if (op.owner !== local.owner) throw new Problem(403, 'DEMO_OWNER', 'Use the local demo account.')
+      return { txHash: await local.send(await agent.localTransaction(op)) }
+    })
+  }
+  return app
+}

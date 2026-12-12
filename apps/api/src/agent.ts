@@ -1,0 +1,123 @@
+import type {
+  ApprovalDraft, ApprovalRequest, Confirmation, ConfirmRequest, History, PreviewRequest,
+  Receipt, SavedOperation, Scope, VersionDraft, VersionRequest
+} from '../../../packages/schema/index.ts'
+import { type Commitment, Registry } from './chain.ts'
+import { Problem, conflict } from './errors.ts'
+import { approvalDigest, buildPreview, buildVersion, publicVersion, reconstructRoot, savedPreview, type Pending } from './memory.ts'
+import { Store } from './store.ts'
+
+function commitment(pending: Pending): Commitment {
+  if (pending.action === 'version') return pending.data
+  return { ...pending.data.publication, digest: pending.data.digest }
+}
+
+export class Agent {
+  store: Store
+  chain: Registry
+  constructor(store: Store, chain: Registry) {
+    this.store = store
+    this.chain = chain
+  }
+
+  async history(scope: Scope): Promise<History> {
+    let head: number | null = null
+    try { await this.chain.check(); head = await this.chain.head(scope) } catch { /* Show the local history as unverified. */ }
+    return { ...scope, head, versions: this.store.versions(scope).map(publicVersion), inbox: this.store.inbox(scope) }
+  }
+
+  saved(req: ApprovalRequest): SavedOperation {
+    const { pending, confirmed } = this.store.operation(req, req.operationId)
+    if (confirmed) return confirmed
+    if (pending.action === 'version') {
+      const { operationId, version, root, change, rules } = pending.data
+      if (reconstructRoot(pending.data) !== root) conflict('MEMORY_MISMATCH', 'The pending version changed.')
+      return { status: 'draft', kind: 'version', operationId, version, root, change, rules }
+    }
+    const p = pending.data.publication
+    const version = this.store.versions(req).find(v => v.version === p.version)
+    if (!version || reconstructRoot(version) !== version.root) conflict('MEMORY_MISMATCH', 'Verify the saved memory.')
+    const preview = savedPreview(pending.data, version, this.store.extraction(p.extractionId))
+    return { status: 'draft', kind: 'approval', operationId: p.operationId, preview }
+  }
+
+  async version(req: VersionRequest): Promise<VersionDraft> {
+    const { store, chain } = this
+    const history = store.versions(req)
+    const evidence = req.change.kind === 'restore' ? null : store.extraction(req.change.extractionId)
+    const data = buildVersion(req, history, evidence)
+    const current = history.at(-1)
+    if (current && (reconstructRoot(current) !== current.root || await chain.root(req, current.version) !== current.root)) {
+      conflict('MEMORY_MISMATCH', 'Verify the current memory before editing.')
+    }
+    if (req.change.kind === 'restore') {
+      const source = history[req.change.sourceVersion - 1]
+      if (!source || reconstructRoot(source) !== source.root || await chain.root(req, source.version) !== source.root) {
+        conflict('MEMORY_MISMATCH', 'Verify the original rule before restoring it.')
+      }
+    }
+    const tx = await chain.preflight(data)
+    const { operationId, version, rules, root } = data
+    store.stage(req, operationId, { action: 'version', data })
+    return {
+      operationId, version, root, rules, parent: req.parent, chainId: chain.target.chainId, tx,
+      summary: 'Record memory v' + version + ' for ' + req.agentId + ' (' + rules.length + ' preferences)'
+    }
+  }
+
+  preview(req: PreviewRequest) {
+    const source = this.store.versions(req).find(v => v.version === req.version)
+    if (!source) throw new Problem(404, 'MISSING_VERSION', 'Import or save the selected memory first.')
+    if (reconstructRoot(source) !== source.root) conflict('MEMORY_MISMATCH', 'Verify this memory before use.')
+    const result = buildPreview(req, source, this.store.extraction(req.extractionId))
+    this.store.stage(req, result.preview.operationId, { action: 'approval', data: result.pending })
+    return result.preview
+  }
+
+  async approve(req: ApprovalRequest): Promise<ApprovalDraft> {
+    const { pending, confirmed } = this.store.operation(req, req.operationId)
+    if (pending.action !== 'approval') conflict('NOT_PREVIEW', 'Choose a public preview.')
+    if (confirmed) conflict('OPERATION_USED', 'This preview is already approved.')
+    const { publication: p, digest, salt } = pending.data
+    if (approvalDigest(p, salt) !== digest) conflict('PREVIEW_MISMATCH', 'Rebuild this preview.')
+    const tx = await this.chain.preflight(commitment(pending))
+    return {
+      operationId: req.operationId, digest, salt, version: p.version, root: p.root,
+      chainId: this.chain.target.chainId, tx,
+      summary: 'Approve the public copy for ' + p.audience + ' using v' + p.version
+    }
+  }
+
+  async localTransaction(req: ApprovalRequest) {
+    const { pending, confirmed } = this.store.operation(req, req.operationId)
+    if (confirmed) conflict('OPERATION_USED', 'Read the existing confirmation.')
+    return this.chain.preflight(commitment(pending))
+  }
+
+  async confirm(req: ConfirmRequest): Promise<Confirmation> {
+    const { store, chain } = this
+    const { operationId, txHash } = req
+    const { pending, confirmed } = store.operation(req, operationId)
+    if (confirmed && confirmed.status !== 'pending') {
+      const known = confirmed.status === 'anchored' ? confirmed.version.txHash : confirmed.receipt.txHash
+      if (known !== txHash) conflict('TX_MISMATCH', 'This operation was confirmed by another transaction.')
+      return confirmed
+    }
+    const evidence = await chain.confirm(commitment(pending), txHash)
+    if (!evidence) return { status: 'pending', operationId, txHash }
+    if (pending.action === 'version') {
+      const version = { ...pending.data, txHash }
+      if (reconstructRoot(version) !== version.root) conflict('MEMORY_MISMATCH', 'The staged memory changed.')
+      return store.complete(req, { status: 'anchored', operationId, version: publicVersion(version) }, version)
+    }
+    const { publication, digest, salt } = pending.data
+    if (approvalDigest(publication, salt) !== digest) conflict('PREVIEW_MISMATCH', 'The approved content changed.')
+    // An approved copy that has not yet been delivered must still be current.
+    if (await chain.head(req) !== publication.version) conflict('STALE_VERSION', 'A newer version exists. Rebuild this preview.')
+    const receipt: Receipt = {
+      format: 'memoanchor-receipt-v1', ...chain.target, txHash, digest, salt,
+      approved: publication, delivered: structuredClone(publication)
+    }
+    return store.complete(req, { status: 'delivered', operationId, receipt })
+  }
+}

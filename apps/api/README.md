@@ -1,0 +1,70 @@
+# Local API
+
+Run the following in `apps/api` with Node.js 24.12+.
+
+```bash
+npm ci
+npm run dev
+```
+
+The disposable mode starts a private loopback Anvil process, deploys the registry and starts the API at `http://127.0.0.1:8787`. No wallet extension or API token is needed to replay the fixtures. Local chain state and the demonstration database last for the current session. Use the `demoOwner` value from `GET /health`. A restart creates a new wallet and chain.
+
+See [frontend handoff](../../fixtures/README.md) and [wire types](../../packages/schema/index.ts). The default browser origin is `http://localhost:5173` or `http://127.0.0.1:5173`. Override with `WEB_ORIGIN` if needed.
+
+## Use the deployed ME testnet registry
+
+In a fresh checkout, run `npm ci` once. The [signed meeting](../../fixtures/review/me/README.md) requires no wallet, model or local settings to verify. The testnet node must retain the recorded execution state.
+
+| Command | Result |
+| --- | --- |
+| `npm run me:review` | Verify three version transactions, the approval and both copies. Reissue the same v2 request before and after the correction without broadcasting. |
+| `npm run me:proof` | Verify deployment and the isolated first anchor. |
+| `npm run me:reader` | Verify the signed meeting, then keep the read-only service open on `127.0.0.1:8788`. Use `/review/summary.json` for the owner, agent and extraction. See [sample requests](../../fixtures/review/README.md#try-a-different-input). |
+
+To start a new publishing session, copy `.env.example` to `.env` if missing. The example contains the shared testnet address. For an existing setup, copy only the public ME fields. Check the target with `npm run me:check`.
+
+- `npm start` starts the persistent ME API. Set the model fields for chat-completion inference or use the synthetic fixture engine.
+- `npm run start:offline` runs local llama.cpp inference with the persistent ME registry. The model stays local. Contract reads still need network access.
+- `npm run me:simulate -- --deployed` checks the three-version policy against the deployed registry without sending transactions.
+
+The browser must use its connected wallet for each real write. The temporary deployer cannot sign another transaction. The ME service exposes no `/dev/send` endpoint.
+
+## Record a signed meeting on ME
+
+Use the testnet only. The [official faucet](https://www.mec.me/en-US/faucet) supplies test funds for gas. Choose the Hub destination. Use a separate wallet with EVM signing support and verify it controls the account you fund. Keep all private keys and recovery phrases in the wallet.
+
+1. Set the public ME fields from [the example](.env.example) and configure either a chat endpoint or the local model paths. Run `npm run me:check -- YOUR_PUBLIC_ADDRESS`. A public address can use either `me1…` or `0x…` format. A reported ME ID association and signing control are separate facts.
+2. Run `npm run start:offline` for llama.cpp or `npm start` for a chat endpoint. Leave it running. The local server stores the transcript and draft history in SQLite. The reader on another device needs only public network settings.
+3. In a second terminal, run `npm run me:meeting -- YOUR_PUBLIC_ADDRESS release-partners`. Use a fresh agent ID for a new run. This command extracts both fictional transcripts once, prints the current step and saves a wallet descriptor under `.local/meetings/`. It never signs.
+4. Review the draft, requested chain, account, contract and fee. In a connected EVM wallet, use the returned `eth_sendTransaction` request through the application. The request's `params[0]` contains the exact transaction. Each request transfers zero MEC. The wallet pays testnet gas. Never sign a descriptor copied from another run.
+5. Run `npm run me:meeting -- YOUR_PUBLIC_ADDRESS release-partners EVM_TRANSACTION_HASH` with the returned hash. Repeat for each step. The four writes are v1, the v2 edit replay, v3 and final approval. Before step four the script reissues the old approval as an `eth_call`, records `StaleVersion(2, 3)` and displays the new public draft. Review both the body and citations before approving.
+6. After confirmation, use the printed public evidence directory with `node scripts/review.ts --me --dir "DIRECTORY" --save-hub`. Copy only the fictional evidence files to a clean reader. There, run `node scripts/review.ts --me --dir "DIRECTORY" --serve`. This checks the ME receipts and issues the same call at the v2 block and at the recorded rejection block.
+
+If cancelled, repeat step 3 with the same account and project. If a transaction was sent, supply its hash again until confirmed. Keep the original SQLite database and local session together. Use a different agent ID for another recording. The public sample password is `public-demo-only`. Keep real transcripts and passwords out of this demo workflow.
+
+In environments that require an HTTPS proxy, Node 24 can use the existing proxy settings with `NODE_USE_ENV_PROXY=1`. Include localhost and 127.0.0.1 in `NO_PROXY` when using local inference. On an RPC failure the UI should preserve the draft and display a pending verification state.
+
+## Keep a populated session running
+
+Use `npm run showcase` with the bundled sample, or `npm run showcase:offline` with a configured local model. Wait for the two URLs. The publisher is on port 8787 and the independent reader is on 8788 by default. Both use the same temporary EVM with different databases. Restarting discards the entire session.
+
+Read `GET /health` for `demoOwner`. Fetch `GET /history?owner=ADDRESS&agentId=release-partners` from the publisher to see three real local version transactions and a single receipt. Send the receipt to the reader with `POST /verify`. To create fresh previews, reuse the second meeting's extraction ID from v2 and request version 2 or 3. Use a new agent ID to repeat everything from scratch. `Ctrl+C` stops the services.
+
+## Rehearse end to end
+
+| Command | Source | Execution |
+| --- | --- | --- |
+| `npm run demo` | Explicit sample extraction | Two isolated HTTP servers, independent databases and a disposable Anvil chain |
+| `npm run demo -- --model` | Configured model | Same checks using real inference on the fictional meetings |
+| `npm run demo:offline` | Local llama.cpp model | Runs inference over loopback, then stops the local processes |
+| `npm run dev:offline` | Local llama.cpp model | Keeps a local API available for the browser, with both engines |
+
+For offline inference, set `LLAMA_SERVER_PATH` to a [llama.cpp server executable](https://github.com/ggml-org/llama.cpp/releases) and `LOCAL_MODEL_FILE` to a GGUF file. The tested setup uses [Qwen2.5 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) and llama.cpp b13171. The small-model path processes one statement per utterance. It binds each result to that line and cannot resolve references to earlier speakers. Check the proposed rules before accepting them.
+
+The rehearsal stores two encrypted versions, one deliberately altered and re-encrypted copy, an approval receipt and a report under `.local/rehearsal-model/` or `.local/rehearsal-sample/`. These examples use public fictional data. The ephemeral chain stops after the run. A later run creates new addresses and hashes. Use a persistent configured registry for network evidence.
+
+## Real inputs
+
+Copy `.env.example` to `.env` if missing. The process can instead load an explicit file using `MEMO_ENV`. Set `MODEL_BASE_URL` to an OpenAI-compatible base including the API prefix such as `http://localhost:11434/v1`, `MODEL_NAME` and optionally `MODEL_API_KEY`. Restart after changes. Only `engine: "model"` sends the supplied meeting to the configured chat completions endpoint. Model failures never switch to fixtures. Candidate memories are suggestions until confirmed by the user.
+
+For a persistent deployment, follow the [registry setup](../../contracts/README.md), then run `npm start`. An actual wallet sends prepared transactions on your configured network. The running service checks the chain and runtime code. `/dev/send` is absent there. SQLite stores local drafts and original utterances in plaintext under `.local/`. Use a trusted single-user device, not a public multi-user deployment. The wallet address selects a local workspace and is not a login credential.

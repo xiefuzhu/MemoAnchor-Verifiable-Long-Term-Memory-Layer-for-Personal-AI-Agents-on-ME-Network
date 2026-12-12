@@ -8,13 +8,14 @@ export type Candidate = { lineId: string } & (
   | { id: 'publicName'; from: string; to: string }
   | { id: 'review' | 'groupByOwner' }
 )
-export type Rule = Candidate & { meetingId: string; source: Line }
+export type Rule = Candidate & { meetingId: string; source: Line; audiences?: string[] }
 export type Decision = { text: string; lineId: string }
 export type Action = Decision & { owner: string | null; due: string | null }
 export type Findings = { decisions: Decision[]; actions: Action[]; candidates: Candidate[] }
 export type ExtractRequest = { meeting: Meeting; engine: 'model' | 'fixture' }
 export type Extraction = Findings & ExtractRequest & { extractionId: Hex }
-export type Revision = { kind: 'save' | 'replay'; extractionId: Hex; adopt: RuleId[]; remove: RuleId[] }
+export type Revision = { kind: 'save' | 'replay'; extractionId: Hex; adopt: RuleId[]; remove: RuleId[]
+    audiences?: Partial<Record<RuleId, string[]>> }
   | { kind: 'restore'; ruleId: RuleId; sourceVersion: number }
 export type VersionRequest = Scope & { parent: number; change: Revision }
 export type Version = {
@@ -27,13 +28,14 @@ export type Prepared = {
 export type VersionDraft = Prepared & { rules: Rule[]; parent: number }
 export type Citation = { lineId: string; quote: string }
 export type Draft = { body: string; citations: Citation[] }
-export type PreviewRequest = Scope & { extractionId: Hex; version: number; audience: string }
-export type Publication = PreviewRequest & {
+export type PreviewRequest = Scope & { extractionId: Hex; version: number; audience: string
+  edit?: { body?: string; citationIds?: string[] } }
+export type Publication = Omit<PreviewRequest, 'edit'> & {
   root: Hex; operationId: Hex; draft: Draft
 }
 export type Preview = Publication & { internal: Draft; digest: Hex; applied: RuleId[] }
 export type ApprovalRequest = Scope & { operationId: Hex }
-export type ApprovalDraft = Prepared & { digest: Hex }
+export type ApprovalDraft = Prepared & { digest: Hex; salt: Hex }
 export type ConfirmRequest = ApprovalRequest & { txHash: Hex }
 export type Target = { chainId: number; registry: Hex }
 export type Receipt = Target & {
@@ -44,6 +46,9 @@ export type Confirmation =
   | { status: 'pending'; operationId: Hex; txHash: Hex }
   | { status: 'anchored'; operationId: Hex; version: Version }
   | { status: 'delivered'; operationId: Hex; receipt: Receipt }
+export type SavedOperation = Confirmation
+  | { status: 'draft'; kind: 'version'; operationId: Hex; version: number; root: Hex; rules: Rule[]; change: Revision }
+  | { status: 'draft'; kind: 'approval'; operationId: Hex; preview: Preview }
 export type History = Scope & { head: number | null; versions: Version[]; inbox: Receipt[] }
 export type Backup = {
   format: 'memoanchor-backup-v1'
@@ -68,12 +73,18 @@ export type Identity = { address: Hex; meAddress: string; status: 'linked' | 'un
 export type Health = Target & {
   mode: 'local' | 'me'; modelConfigured: boolean; readOnly: boolean; demoOwner?: Hex
 }
-export type ApiError = { code: string; message: string; version?: number; head?: number; rootMatches?: boolean; canApprove?: false; blockNumber?: string; revertData?: Hex }
+export type ApiError = {
+  code: string; message: string; version?: number; head?: number; rootMatches?: boolean | null
+  canApprove?: false; blockNumber?: string; revertData?: Hex; call?: Tx & { blockNumber: string }
+}
 
 export type Routes = {
   'GET /health': [undefined, Health]
-  'GET /identity': [{ owner: Hex }, Identity]
+  'GET /identity': [{ owner: Hex | `me1${string}` }, Identity]
   'GET /history': [Scope, History]
+  'GET /extraction': [{ extractionId: Hex }, Extraction]
+  'GET /operation': [ApprovalRequest, SavedOperation]
+  'GET /receipt': [ApprovalRequest, Receipt]
   'POST /extract': [ExtractRequest, Extraction]
   'POST /versions': [VersionRequest, VersionDraft]
   'POST /backup': [BackupRequest, Backup]

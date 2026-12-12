@@ -1,0 +1,28 @@
+{
+  "chainId": 400,
+  "method": "eth_call",
+  "broadcast": false,
+  "transaction": {
+    "from": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53",
+    "to": "0x2299fF43385cA29AAdd2c5C588a12B0528756Fa9",
+    "data": "0x64c3f19bdc7290de52989f0ebbad3ddfa0e6df6cf50be12f9aa2e3c1aaefa60ee5675f8b000000000000000000000000000000000000000000000000000000000000000201d976fe9b941a3ca60df5ee24297df0989a045b1be9836cc7729e05f3fb55604fc6b938e4e8087c61b57c8975846075a7f8dcb9fc3eb117858ac245d38b439baac39b205b9aa753cde341dfb7953739012a75131b8ab81accdbf80cfec26c56",
+    "value": "0x0"
+  },
+  "before": {
+    "height": "5805484",
+    "blockTag": "0x5895ac",
+    "blockHash": "0x85e195118e08acc9fc51d9920bac77bbd1cc7acd368a4b5182948891fba1d115",
+    "head": 2,
+    "result": "0x"
+  },
+  "after": {
+    "height": "5805486",
+    "blockTag": "0x5895ae",
+    "blockHash": "0x973fcd68b838417ca9ca9784d54b1998e6dd2907dce5201a64f903bf0c2c788a",
+    "head": 3,
+    "historicalRootMatches": true,
+    "operationUsed": false,
+    "error": "StaleVersion(2, 3)",
+    "revertData": "0x90e6895600000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000003"
+  }
+}

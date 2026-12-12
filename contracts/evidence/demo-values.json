@@ -1,0 +1,10 @@
+{
+  "source": "Fictional sample meetings processed by Qwen2.5 1.5B Instruct Q4_K_M on a temporary local chain. Only commitments are sent in eth_call.",
+  "versionRoots": [
+    "0xb491693052687cf925dba4470806432fec1b6efbc03bb1b4ce6639a7b8ce60f5",
+    "0x6198ecd4aac6faeb69d4b7eef749c90f868a26fea89c7c96104b381f3e0944ad",
+    "0x619cefb84982909938e00ca4575266b5c52f0f0f7ee78e534364476f8369fa01"
+  ],
+  "oldDigest": "0x71431cf8164e60d911356ea7590610eb9f1e80006e21db825d22c591f4c38518",
+  "approvedDigest": "0x22d4e1b92e6b36a89a42c2969b5f4d2487fa72af949dd84ff940b9a02948155d"
+}

@@ -1,0 +1,5 @@
+{
+  "origin": "Disposable local Anvil, not ME Network",
+  "deploymentHash": "0x7aec37d45563d01b749d766d90eaecb19ee5598728e08c06aec1725babe0c3ca",
+  "model": "Local llama.cpp with operator-supplied GGUF"
+}
