@@ -13,7 +13,15 @@ See [frontend handoff](../../fixtures/README.md) and [wire types](../../packages
 
 ## Use the deployed ME testnet registry
 
-In a fresh checkout, run `npm run me:proof` after `npm ci` to verify the two public receipts. To start the API, copy `.env.example` to `.env` if missing. The example contains the shared testnet address. For an existing setup, copy only the public ME fields. Check the target with `npm run me:check`.
+In a fresh checkout, run `npm ci` once. The [signed meeting](../../fixtures/review/me/README.md) requires no wallet, model or local settings to verify. The testnet node must retain the recorded execution state.
+
+| Command | Result |
+| --- | --- |
+| `npm run me:review` | Verify three version transactions, the approval and both copies. Reissue the same v2 request before and after the correction without broadcasting. |
+| `npm run me:proof` | Verify deployment and the isolated first anchor. |
+| `npm run me:reader` | Verify the signed meeting, then keep the read-only service open on `127.0.0.1:8788`. Use `/review/summary.json` for the owner, agent and extraction. See [sample requests](../../fixtures/review/README.md#try-a-different-input). |
+
+To start a new publishing session, copy `.env.example` to `.env` if missing. The example contains the shared testnet address. For an existing setup, copy only the public ME fields. Check the target with `npm run me:check`.
 
 - `npm start` starts the persistent ME API. Set the model fields for chat-completion inference or use the synthetic fixture engine.
 - `npm run start:offline` runs local llama.cpp inference with the persistent ME registry. The model stays local. Contract reads still need network access.
@@ -30,7 +38,7 @@ Use the testnet only. The [official faucet](https://www.mec.me/en-US/faucet) sup
 3. In a second terminal, run `npm run me:meeting -- YOUR_PUBLIC_ADDRESS release-partners`. Use a fresh agent ID for a new run. This command extracts both fictional transcripts once, prints the current step and saves a wallet descriptor under `.local/meetings/`. It never signs.
 4. Review the draft, requested chain, account, contract and fee. In a connected EVM wallet, use the returned `eth_sendTransaction` request through the application. The request's `params[0]` contains the exact transaction. Each request transfers zero MEC. The wallet pays testnet gas. Never sign a descriptor copied from another run.
 5. Run `npm run me:meeting -- YOUR_PUBLIC_ADDRESS release-partners EVM_TRANSACTION_HASH` with the returned hash. Repeat for each step. The four writes are v1, the v2 edit replay, v3 and final approval. Before step four the script reissues the old approval as an `eth_call`, records `StaleVersion(2, 3)` and displays the new public draft. Review both the body and citations before approving.
-6. After confirmation, use the printed public evidence directory with `node scripts/review.ts --me --dir "DIRECTORY" --save-hub`. Copy only the fictional evidence files to a clean reader. There, run `node scripts/review.ts --me --dir "DIRECTORY" --serve`. This checks the ME receipts and replays the stale call at the recorded height.
+6. After confirmation, use the printed public evidence directory with `node scripts/review.ts --me --dir "DIRECTORY" --save-hub`. Copy only the fictional evidence files to a clean reader. There, run `node scripts/review.ts --me --dir "DIRECTORY" --serve`. This checks the ME receipts and issues the same call at the v2 block and at the recorded rejection block.
 
 If cancelled, repeat step 3 with the same account and project. If a transaction was sent, supply its hash again until confirmed. Keep the original SQLite database and local session together. Use a different agent ID for another recording. The public sample password is `public-demo-only`. Keep real transcripts and passwords out of this demo workflow.
 

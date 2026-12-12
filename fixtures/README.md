@@ -41,4 +41,13 @@ Use `previewRequest`, `editedPreviewRequest`, `operationRequest` and `savedOpera
 
 ## Ready-to-use reader
 
-In `apps/api`, run `npm ci` then `npm run sample:reader`. This restores a fictional **local Anvil** checkpoint, including its transaction history, on port 8788. No wallet, model, original database or external RPC is needed. Set `REVIEW_PORT` if 8788 is occupied. See [the sample package](review/README.md) for the five verification outcomes and a runnable request.
+In `apps/api`, run `npm ci` and choose one reader. Both bind to `http://127.0.0.1:8788`. Set `REVIEW_PORT` to change the port. No wallet, model or publisher database is needed.
+
+| Command | Evidence available |
+| --- | --- |
+| `npm run me:reader` | [Signed meeting on ME Hub testnet](review/me/README.md). Use `/review/transactions.json` to link to each transaction and `/review/window.json` for the before and after calls. |
+| `npm run sample:reader` | Separate Anvil checkpoint with local receipts. Works offline after installation. |
+
+Read `/review/summary.json` for `owner`, `agentId` and `extractionId`. Fetch `/history` and `/extraction` using these values. Send `/review/receipt.json` and `/review/receipt-altered.json` to `POST /verify` in turn. Both have a valid approval. Only the first delivery matches. The reader's own inbox is empty. See [the five inputs and sample request](review/README.md#try-a-different-input).
+
+If a node no longer serves historical contract state, `npm run me:reader -- --latest` verifies the signed history and today's rejection. Display the two heights in `window.json` as recorded evidence in that mode.

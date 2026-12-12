@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bytesToHex, createTestClient, getAddress, http, type Hex } from 'viem'
+import { bytesToHex, createTestClient, getAddress, http, numberToHex, type Hex } from 'viem'
 import { foundry } from 'viem/chains'
 import type { ApiError, Preview, Receipt, Scope, Target } from '../../../packages/schema/index.ts'
 import deployment from '../../../contracts/evidence/me-testnet-deployment.json' with { type: 'json' }
@@ -27,6 +27,7 @@ type Summary = Scope & Target & {
   oldPreview: Preview; oldSalt: Hex; restoredPreview: Preview; stale: ApiError
 }
 const me = process.argv.includes('--me')
+const latest = me && process.argv.includes('--latest')
 const serve = process.argv.includes('--serve')
 const mode = me ? 'me' : 'anvil'
 const input = process.argv.indexOf('--dir')
@@ -55,8 +56,14 @@ try {
   }
   const chain = new Registry(client, target)
   const agent = new Agent(db, chain)
-  const app = createServer({ agent, readOnly: true, webOrigin: env.WEB_ORIGIN, mode: local ? 'local' : 'me' })
+  const app = createServer({
+    agent, readOnly: true, webOrigin: env.WEB_ORIGIN, mode: local ? 'local' : 'me',
+    rest: me ? env.ME_REST_URL || 'https://beta-hub-1317.explorer-testnet.me' : undefined
+  })
   const files = ['summary', 'v2', 'v3', 'tampered', 'receipt', 'receipt-altered']
+  if (me) for (const name of ['transactions', 'window']) {
+    if (existsSync(join(folder, name + '.json'))) files.push(name)
+  }
   if (serve) for (const name of files) app.get('/review/' + name + '.json', async () => load(name))
   closeServer = () => app.close()
   const url = await app.listen({ host: '127.0.0.1', port: serve ? Number(env.REVIEW_PORT || 8788) : 0 })
@@ -100,7 +107,8 @@ try {
   assert(fixed.applied.includes('groupByOwner') && fixed.applied.includes('publicName'))
   const stale = summary.stale
   const request = { ...scope, version: 2, root: previous.root, operationId: previous.operationId, digest: previous.digest }
-  const at = me ? BigInt(stale.blockNumber!) : undefined
+  const recorded = me ? BigInt(stale.blockNumber!) : undefined
+  const at = latest ? await client.getBlockNumber() : recorded
   assert.equal(await client.readContract({
     address: target.registry, abi, functionName: 'used', args: [scope.owner, previous.operationId], blockNumber: at
   }), false)
@@ -126,14 +134,39 @@ try {
   if (me) {
     const saved = existsSync(join(folder, 'transactions.json')) ? load('transactions') : undefined
     const hashes = [...summary.versionTransactions, receipt.txHash]
-    const rows = await Promise.all(hashes.map(async (hash, i) => {
-      const { source, ...row } = await checkHub(client, hash, saved?.[i]?.hubHash)
+    const checked = await Promise.all(hashes.map((hash, i) => checkHub(client, hash, saved?.[i]?.hubHash)))
+    const rows = checked.map(({ source, ...row }, i) => {
       console.log(i === 3 ? 'Approval' : 'v' + (i + 1), row.height, row.feeTestMEC, 'test MEC', source)
       return { ...row, hubRpcUrl: 'https://beta-hub-26657.explorer-testnet.me/tx?hash=0x' + row.hubHash }
-    }))
-    assert(BigInt(rows[2].height) <= at! && at! < BigInt(rows[3].height))
+    })
+    assert(BigInt(rows[2].height) <= recorded! && recorded! < BigInt(rows[3].height))
     if (saved) assert.deepEqual(rows, saved)
-    if (process.argv.includes('--save-hub')) saveJSON(join(folder, 'transactions.json'), rows)
+    if (latest) {
+      console.log('Current state only at', String(at), '· historical calls were not replayed')
+    } else {
+      // Reuse the sender, operation, root and digest that just reverted.
+      // A successful call one version earlier isolates the cause of the refusal.
+      const before = BigInt(rows[1].height)
+      const tx = chain.transaction(request)
+      const [earlier, earlierHead, afterBlock] = await Promise.all([
+        client.request({ method: 'eth_call', params: [tx, numberToHex(before)] }),
+        chain.head(scope, before), client.getBlock({ blockNumber: at! })
+      ])
+      assert.equal(earlier, '0x')
+      assert.equal(earlierHead, 2)
+      const window = {
+        chainId: target.chainId, method: 'eth_call', broadcast: false, transaction: tx,
+        before: { height: rows[1].height, blockTag: numberToHex(before), blockHash: rows[1].blockHash, head: 2, result: earlier },
+        after: { height: String(at), blockTag: numberToHex(at!), blockHash: afterBlock.hash, head: 3,
+          historicalRootMatches: true, operationUsed: false, error: 'StaleVersion(2, 3)', revertData: stale.revertData }
+      }
+      if (existsSync(join(folder, 'window.json'))) assert.deepEqual(window, load('window'))
+      console.log('Identical v2 call passed at', rows[1].height, 'and reverted at', String(at))
+      if (process.argv.includes('--save-hub')) {
+        saveJSON(join(folder, 'transactions.json'), rows)
+        saveJSON(join(folder, 'window.json'), window)
+      }
+    }
   }
   if (serve) {
     console.log('Independent reader:', url, 'Sample input:', url + '/review/summary.json')

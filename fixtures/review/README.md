@@ -2,6 +2,12 @@
 
 This folder contains only fictional meeting data. The sample password is `public-demo-only`. It is intentionally public. Use a separate password for any private backup.
 
+## Verify the signed meeting on ME
+
+Run `npm ci` and `npm run me:review` from `apps/api` with Node.js 24.12+. See [the signed meeting guide](me/README.md) for the five public samples, [four signed transactions](me/transactions.json) and [one approval checked at two blocks](me/window.json). The testnet RPC must retain historical execution state. The original signing wallet and model are not needed.
+
+Use `npm run me:reader` to keep the verified samples available on loopback port 8788. In addition to the files used below, you can open `/review/transactions.json` and `/review/window.json`. Each reader has its own wallet address, registry and evidence. Keep the signed samples and local checkpoint separate.
+
 ## Restore the local checkpoint
 
 Use Node.js 24.12 or later. Run these commands from a new copy of the repository.
@@ -26,7 +32,7 @@ The reader starts an empty Anvil chain, imports [the recorded blocks and receipt
 
 ## Try a different input
 
-Start `npm run sample:reader` from `apps/api`. This uses a disposable database and imports v3 on startup. Open a second Git Bash terminal. Change `name` below to `v3`, `tampered`, `receipt` or `receipt-altered` to compare outcomes.
+Start `npm run me:reader` for the ME recording or `npm run sample:reader` for the local checkpoint from `apps/api`. Run one service at a time on port 8788. This uses a disposable database and imports v3 on startup. Open a second Git Bash terminal. Change `name` below to `v3`, `tampered`, `receipt` or `receipt-altered` to compare outcomes.
 
 ```bash
 node --input-type=module <<'JS'

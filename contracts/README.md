@@ -20,9 +20,15 @@ Use the live registry for new wallet histories. There is no need to deploy a cop
 
 From `apps/api`, run `npm ci` once and then `npm run me:proof`. The verifier recomputes the synthetic commitment from deployment data. It checks sender, creation bytecode, runtime hash, calldata, event, stored root and both Hub receipts. Each Hub transaction has its own hash and includes the EVM hash as an event attribute. The [public proof](evidence/me-testnet-deployment.json) records both pairs. Verification requires a reachable ME node and no wallet.
 
-Copy the public ME fields from [the example environment](../apps/api/.env.example) to the local `.env`. Run `npm run me:simulate -- --deployed 5803011` to reproduce the [recorded meeting rehearsal](evidence/me-deployed-simulation.json) on a node retaining the block. Omit the height for current state. The caller in [LiveRehearsal](LiveRehearsal.sol) calls the existing registry, submits three synthetic versions, and checks an obsolete preview, a substituted root, a correct approval and a repeat. The script verifies that the caller's history is empty outside the simulation. Use `--deployed --from-model` after `npm run demo:offline` for new local-model commitments.
+The first signed anchor is a connectivity check under an isolated test address. That address signed only two fixed zero-value transactions. Its key was discarded. It has no privileged role in the contract.
 
-The first signed anchor is a connectivity check under an isolated test address. The account signed only two fixed zero-value transactions. Its key was discarded, so it cannot sign again or spend the remaining test tokens. The test address has no role in the organizer's wallet or ME ID.
+## Signed meeting on ME
+
+A different organizer signed three revisions and one approval for `release-partners` on the shared registry. Run `npm run me:review` from `apps/api`. The verifier opens the archives in a fresh database, checks the [four signed transactions](../fixtures/review/me/transactions.json) and compares the [same approval request](../fixtures/review/me/window.json) on either side of the correction. The wallet, operation ID, root and digest stay fixed. At block 5805484 version 2 is current. At 5805486 version 3 is current and the call returns `StaleVersion(2, 3)`. See [the reproduction guide](../fixtures/review/me/README.md).
+
+## Additional policy simulation
+
+Copy the public ME fields from [the example environment](../apps/api/.env.example) to the local `.env`. Run `npm run me:simulate -- --deployed 5803011` to reproduce the [recorded meeting rehearsal](evidence/me-deployed-simulation.json) on a node retaining the block. Omit the height for current state. [LiveRehearsal](LiveRehearsal.sol) calls the existing registry and checks an obsolete preview, a substituted root, a correct approval and a repeat. The caller has no history outside the simulation. Use `--deployed --from-model` after `npm run demo:offline` for new local-model commitments.
 
 ## Read-only network rehearsal
 

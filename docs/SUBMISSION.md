@@ -19,24 +19,28 @@ Teams that brief external partners often reuse rules across meetings. A project 
 
 ## Run the evidence
 
-Use Node.js 24.12+ and npm. In a clean checkout at the supplied commit, run the commands below. The review path needs no wallet, model key or configuration file.
+[Open the signed approval](https://beta-hub-26657.explorer-testnet.me/tx?hash=0x7BD296CB0A3B542EA62810E11127CAA69CEE2FCFA3AEAFF4761127910D737609) · [Inspect all four meeting transactions](../fixtures/review/me/README.md) · [Compare the same call at two heights](../fixtures/review/me/window.json)
+
+Use Node.js 24.12+ and npm. In a clean checkout at the supplied commit, run these commands. The verification process requires a reachable ME Hub testnet node retaining the recorded state. No wallet, model or credentials are needed.
 
 ```bash
 cd apps/api
 npm ci
-npm run sample:review
+npm run me:review
 npm run me:proof
-npm run me:sample -- 5803404
 ```
 
-| What to look for | Source and scope |
+| What to look for | Evidence |
 | --- | --- |
-| `HISTORICAL`, `CURRENT` and `MISMATCH` | The [recorded local run](../fixtures/review/anvil/summary.json) used llama.cpp and Qwen2.5 1.5B Instruct. The reader restores the Anvil blocks and receipts, with no access to the original database. |
-| Registry runtime and anchored root match | Two signed ME Hub testnet transactions cover [contract creation](https://beta-hub-26657.explorer-testnet.me/tx?hash=0xF540CF630F87C8F8FC092DB0348828A78FFB3E3431274330C5E93E870B24969B) and [an isolated first root](https://beta-hub-26657.explorer-testnet.me/tx?hash=0xF6CD44DA594F640C5FB8198D66684B243E2134CA8C323080E10881E9ACAA2973). Together they cost 0.000469 test MEC after Hub refunds. [EVM hashes, fees and block IDs](../contracts/evidence/me-testnet-deployment.json) |
-| `StaleVersion(2, 3)` and successful v3 simulation | The [ME call at block 5803404](../contracts/evidence/me-sample-simulation.json) reused three roots and two digests from the local recording. The transient caller left no meeting state. Run `npm run me:sample` for a fresh call if the provider has pruned historical state. |
-| `VERIFIED` followed by a delivery mismatch | The [recorded local receipt](../fixtures/review/anvil/receipt.json) matches its Anvil approval event. [The edited copy](../fixtures/review/anvil/receipt-altered.json) changes one quote. |
+| Four signed meeting transactions | One organizer recorded [v1](https://beta-hub-26657.explorer-testnet.me/tx?hash=0xDAF257D39BF1891E01ED1EC4675DA523534308930D2420331F74DB0E25DFF3BB), [v2](https://beta-hub-26657.explorer-testnet.me/tx?hash=0x605F55687C529E7205689A5CCCB5FF5E2E1FBDDDE92A538720F5AA9152D67D28), [v3](https://beta-hub-26657.explorer-testnet.me/tx?hash=0x0893AC9D811458EC6550E144C949DB9FC2A0CB56AAFF0C4AE54028E149E63F99) and [publication approval](https://beta-hub-26657.explorer-testnet.me/tx?hash=0x7BD296CB0A3B542EA62810E11127CAA69CEE2FCFA3AEAFF4761127910D737609). The [EVM and Hub records](../fixtures/review/me/transactions.json) show total net fees of 0.0004 test MEC. |
+| A successful v2 call followed by `StaleVersion(2, 3)` | The exact same request succeeded at block 5805484 and failed at 5805486. The original root was intact and the operation ID unused. These two `eth_call` checks did not write to the network. |
+| `HISTORICAL`, `CURRENT` and `MISMATCH` | A fresh reader checks the [signed meeting samples](../fixtures/review/me/README.md#3-verify-the-copies-independently). The extraction used local Qwen2.5 1.5B Instruct through llama.cpp. The reader does not need access to the publisher's database. |
+| `VERIFIED` followed by a delivery mismatch | The [exported receipt](../fixtures/review/me/receipt.json) matches the approval. [The edited copy](../fixtures/review/me/receipt-altered.json) changes one delivered quote. |
+| Matching registry code and first root | The [deployment](https://beta-hub-26657.explorer-testnet.me/tx?hash=0xF540CF630F87C8F8FC092DB0348828A78FFB3E3431274330C5E93E870B24969B) and [connectivity check](https://beta-hub-26657.explorer-testnet.me/tx?hash=0xF6CD44DA594F640C5FB8198D66684B243E2134CA8C323080E10881E9ACAA2973) were signed separately. [The net cost](../contracts/evidence/me-testnet-deployment.json) was 0.000469 test MEC. |
 
-Use `npm run sample:reader` for a [hands-on check](../fixtures/review/README.md#try-a-different-input) on a second computer. Use `npm run demo` to create new local transactions with fixture extraction. To run a fresh model and sign on ME, follow [the organizer workflow](../apps/api/README.md#record-a-signed-meeting-on-me).
+Use `npm run me:reader` for a [hands-on check](../fixtures/review/README.md#try-a-different-input) on a second computer. For a separate local Anvil recording after installation, use `npm run sample:review`. To run a new model extraction and sign on ME, follow [the organizer workflow](../apps/api/README.md#record-a-signed-meeting-on-me).
+
+If an RPC has pruned historical contract state, `npm run me:review -- --latest` checks the four signed transactions and current rejection. It reports that the historical comparison was skipped.
 
 ## How ME enforces the decision
 

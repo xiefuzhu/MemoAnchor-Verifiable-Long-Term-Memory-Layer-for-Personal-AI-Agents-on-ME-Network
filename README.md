@@ -4,29 +4,30 @@ A meeting agent for project leads who need to share a public update without expo
 
 The demo uses two fictional meetings. The organizer restores one missing rule, keeps a newer grouping preference and changes the public name from **Northstar** to **Autumn Release**. A contract on an EVM network checks the current version before accepting an approval. Meeting text stays off chain.
 
-## Try the agent
+## Verify the meeting
 
-Use Node.js 24.12 or later. Start in a fresh checkout.
+[Inspect the signed v3 approval on ME Hub testnet](https://beta-hub-26657.explorer-testnet.me/tx?hash=0x7BD296CB0A3B542EA62810E11127CAA69CEE2FCFA3AEAFF4761127910D737609) · [Compare the same call at two blocks](fixtures/review/me/README.md) · [Read the project brief](docs/SUBMISSION.md)
+
+Start in a fresh checkout with Node.js 24.12 or later.
 
 ```bash
 cd apps/api
 npm ci
-npm run sample:review
+npm run me:review
 npm run me:proof
-npm run me:sample
 ```
 
-The first command after installation opens a recorded local run from two fictional meetings, checks the encrypted archives and verifies the approved and delivered copies. The second checks the real deployment and an isolated signed anchor on ME Hub. The last command replays the same five commitments from the local run against the deployed contract using a free, read-only call. No wallet or model configuration is required. Only the last two checks need network access after installation.
+The first check verifies three signed versions and a signed approval. It runs the same v2 approval as a read-only call at **5805484** and **5805486**. The call succeeds before the correction and returns `StaleVersion(2, 3)` after it. The old root is still valid. An independent reader also detects an edited source and a changed delivery. The second check covers the separate contract deployment and connectivity anchor.
 
-**Start here** · [Project brief](docs/SUBMISSION.md) · [Try five verification inputs](fixtures/review/README.md) · [Run a new meeting](apps/api/README.md#record-a-signed-meeting-on-me)
+The ME checks need network access. If a node has pruned historical state, `npm run me:review -- --latest` verifies the signed history and current rejection without replaying the two blocks. No wallet, model or configuration file is required. Use `npm run sample:review` after installation for a separate local Anvil recording.
 
 | Goal | Next step |
 | --- | --- |
 | Start two fresh local services, publish and retry | `npm run demo` uses explicitly labelled sample extraction and an ephemeral EVM |
-| Try an independent reader with public samples | `npm run sample:reader` serves five examples on port 8788 |
+| Open the signed meeting in a read-only service | `npm run me:reader` serves [five verification inputs](fixtures/review/me/README.md) on loopback port 8788 |
 | Keep a populated API running for the browser | `npm run showcase` in `apps/api`, then read [the integration guide](fixtures/README.md) |
 | Use a real language model | Configure a compatible endpoint for `npm run demo -- --model`, or run [offline inference](apps/api/README.md) |
-| Verify our two signed ME transactions | Run `npm run me:proof` in `apps/api`. No wallet or local configuration is required. |
+| Record a new meeting under a different wallet or agent ID | [Organizer instructions](apps/api/README.md#record-a-signed-meeting-on-me) |
 | Check the meeting policy on ME | Use [the shared registry](contracts/README.md#shared-me-testnet-registry) and run `npm run me:simulate -- --deployed` |
 | Connect your own wallet | Use the existing address, or [deploy a separate registry](contracts/README.md#target-an-me-network) |
 | Rehearse a walkthrough | Use the [four-minute demonstration guide](docs/DEMO.md) |
@@ -40,7 +41,7 @@ flowchart LR
     V2 --> V3["v3 / restore name, keep grouping"]
     V2 --> Old["Old preview"]
     V3 --> Current["Current preview"]
-    Old --> Check{"Does the version and root match?"}
+    Old --> Check{"Do the version and root match?"}
     Current --> Check
     Check -->|No| Halt["Rebuild before signing"]
     Check -->|Yes| Signed["Wallet approval"]
@@ -58,10 +59,13 @@ MemoryRegistry is deployed at `0x2299fF43385cA29AAdd2c5C588a12B0528756Fa9` on ME
 | --- | --- | --- |
 | Signed contract creation | Block 5802982. Runtime matches our Solidity build. | [Hub receipt](https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/F540CF630F87C8F8FC092DB0348828A78FFB3E3431274330C5E93E870B24969B) |
 | Signed connectivity check | Block 5802985. The emitted version-1 root matches a fresh contract read. | [Hub receipt](https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/F6CD44DA594F640C5FB8198D66684B243E2134CA8C323080E10881E9ACAA2973) · [EVM hashes](contracts/evidence/me-testnet-deployment.json) |
-| Read-only meeting rehearsal | Block 5803011. The deployed contract rejects stale v2, a substituted root and a replay. It accepts the correct v3 approval during the call. | [Call result](contracts/evidence/me-deployed-simulation.json) |
-| Replay of the included model run | Block 5803404. All three roots and both digests come from [the portable checkpoint](fixtures/review/README.md). | [Input hashes, result and block](contracts/evidence/me-sample-simulation.json) |
+| Signed meeting revisions | Blocks 5805482, 5805484 and 5805486. The same organizer restores one preference while keeping the newer grouping rule. | [v1](https://beta-hub-26657.explorer-testnet.me/tx?hash=0xDAF257D39BF1891E01ED1EC4675DA523534308930D2420331F74DB0E25DFF3BB) · [v2](https://beta-hub-26657.explorer-testnet.me/tx?hash=0x605F55687C529E7205689A5CCCB5FF5E2E1FBDDDE92A538720F5AA9152D67D28) · [v3](https://beta-hub-26657.explorer-testnet.me/tx?hash=0x0893AC9D811458EC6550E144C949DB9FC2A0CB56AAFF0C4AE54028E149E63F99) |
+| Signed v3 publication approval | Block 5805490. A fresh reader checks the event and both copies of the update. | [Hub receipt](https://beta-hub-26657.explorer-testnet.me/tx?hash=0x7BD296CB0A3B542EA62810E11127CAA69CEE2FCFA3AEAFF4761127910D737609) · [Published copy](fixtures/review/me/receipt.json) |
+| Two read-only checks of the v2 request | The only changed input is the target block. Neither call persisted an approval. | [Request and raw results](fixtures/review/me/window.json) |
 
-The two signed transactions establish that the registry is live. The meeting rehearsal uses `eth_call`, which discards its state. A persistent meeting approval needs the organizer's own signature. The local demo uses disposable Anvil accounts.
+The four signed meeting writes cost a combined 0.0004 test MEC after refunds. [EVM and Hub transaction IDs](fixtures/review/me/transactions.json) identify the same writes in the two interfaces. The organizer used a dedicated test wallet. The ME contract records approvals. Delivery is recorded in the application's local inbox.
+
+The [Anvil checkpoint](fixtures/review/README.md#restore-the-local-checkpoint) has its own wallet and chain. An optional [ME simulation at block 5803404](contracts/evidence/me-sample-simulation.json) uses commitments from that separate local recording.
 
 ## Development
 
