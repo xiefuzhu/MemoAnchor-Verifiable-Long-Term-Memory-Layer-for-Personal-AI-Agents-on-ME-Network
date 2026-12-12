@@ -5,10 +5,10 @@ import evidence from '../../../contracts/evidence/me-personal.json' with { type:
 import deployment from '../../../contracts/evidence/me-testnet-deployment.json' with { type:'json' }
 import { Registry } from '../src/chain.ts'
 import { env } from '../src/config.ts'
-import { cosmosAddress, encodeBatch, namespace, sha256, shareCommitment } from '../src/da.ts'
+import { cosmosAddress, describeBatch, encodeBatch } from '../src/da.ts'
 import { portable, scope, snapshot } from '../src/input.ts'
 import { verifyReceipt, verifyVersion } from '../src/proofs.ts'
-import { checkNetwork, daAccount, denom, networkId, signRequest, simulate } from './da-network.ts'
+import { checkNetwork, daAccount, denom, signRequest, simulate } from './da-network.ts'
 import { meTestnet } from './me-testnet.ts'
 
 export async function personalPacket() {
@@ -40,9 +40,7 @@ export async function personalPacket() {
   const key=Uint8Array.of(2+(raw[64]&1),...raw.slice(1,33))
   const signer=cosmosAddress(key)
   const data=encodeBatch(chain.target,sample,versions,receipt)
-  const packet={networkId,signer,namespace:namespace.toString('base64'),shareVersion:0,
-    size:data.length,commitment:shareCommitment(namespace,data).toString('base64'),
-    sha256:sha256(data).toString('hex'),data:data.toString('base64')}
+  const packet={...describeBatch(data),signer}
   return {packet,height,key,data}
 }
 

@@ -8,8 +8,9 @@ import evidence from '../../../contracts/evidence/me-personal.json' with {type:'
 import {cosmosAddress,encodeBatch,matchBatch,namespace,sha256,shareCommitment,wrapBlob} from '../src/da.ts'
 import {scope,snapshot,receipt} from '../src/input.ts'
 import {signRequest,signedBatch} from '../scripts/da-network.ts'
+import {PaymentRejected,readPublication,UnmatchedBlock} from '../src/da-reader.ts'
 
-test('ME-DA single-share encoding agrees with the reference vector and binds the exact Hub evidence',async()=>{
+test('ME-DA single-share encoding agrees with the reference vector and binds the exact Hub evidence',async t=>{
   // https://github.com/celestiaorg/celestia-openrpc/blob/v0.3.0/types/blob/blob_test.go
   const ns=Buffer.from('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAQIDBAUGBwg=','base64')
   assert.equal(shareCommitment(ns,Buffer.from('hello world')).toString('base64'),
@@ -41,4 +42,24 @@ test('ME-DA single-share encoding agrees with the reference vector and binds the
   changed[changed.length-1]^=1
   assert.equal(matchBatch(tx,changed,address),null)
   assert.equal(matchBatch(wrapBlob(signed,changed),changed,address),null)
+
+  // A synthetic block carrying the exact signed batch. Real network diagnostics
+  // use --inspect and do not generate publication evidence for our workspace.
+  const b64=(v:string)=>Buffer.from(v).toString('base64')
+  const attributes=Object.entries({signer:address,blob_sizes:[batch.length],namespaces:[namespace.toString('base64')]})
+    .map(([key,value])=>({key:b64(key),value:b64(JSON.stringify(value))}))
+  const event={type:'celestia.blob.v1.EventPayForBlobs',attributes}
+  const result={code:0,events:[event],gas_used:'42000'}
+  const block={block_id:{hash:'test'},block:{header:{chain_id:'me-da',height:'7'},data:{txs:[tx.toString('base64')]}}}
+  t.mock.method(globalThis,'fetch',async (url:string)=>Response.json({result:
+    url.includes('/block_results?')?{height:'7',txs_results:[result]}:block}))
+  const included=await readPublication(7,undefined,batch)
+  assert.equal(included.signer,address)
+  assert.equal(included.index,0)
+  await assert.rejects(readPublication(7,address,changed),UnmatchedBlock)
+  result.code=1
+  await assert.rejects(readPublication(7,address,batch),PaymentRejected)
+  result.code=0
+  attributes[1].value=b64('[348]')
+  await assert.rejects(readPublication(7,address,batch),assert.AssertionError)
 })

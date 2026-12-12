@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { getAddress, isAddress } from 'viem'
 import type { Hex } from '../../../packages/schema/index.ts'
+import { toEvm } from './identity.ts'
 export const hash = z.string().regex(/^0x[0-9a-fA-F]{64}$/).transform(s => s.toLowerCase() as Hex)
 
 // Proof inputs retain original whitespace. Only normal user edits are trimmed.
@@ -31,6 +32,7 @@ export const check = restore.extend({notes:z.array(note).optional(),proof:proof.
   .refine(d=>!d.proof || d.notes?.length===1,{path:['notes']})
 export const report = scope.extend({tool:id,summary:body,input:z.json(),output:z.json()})
 export const actionRef = scope.extend({id:hash})
+export const daEvidence = actionRef.extend({height:z.coerce.number().int().positive().safe().optional()})
 export const operation = scope.extend({operationId:hash})
 export const confirm = operation.extend({txHash:hash})
 export const receipt = scope.extend({
@@ -47,4 +49,15 @@ export const bundle = scope.extend({
   versions:z.array(snapshot).min(1),actions:z.array(receipt)
 })
 export const password = z.string().min(1).max(1024)
-export const signIn = scope.extend({nonce:hash,signature:z.string().regex(/^0x[0-9a-fA-F]{130}$/).transform(s=>s as Hex)})
+// ME Pass can display the same Keccak account in either address format.
+// Only login normalizes it. Existing signed documents must retain their exact bytes.
+export const walletScope=scope.extend({owner:z.string().transform((value,ctx)=>{
+  try {return toEvm(value)}
+  catch {ctx.addIssue({code:'custom',message:'Invalid wallet address'});return z.NEVER}
+})})
+export const passPoll=z.object({authCode:z.string().min(1),pollToken:hash})
+export const passCallback=z.object({
+  code:z.string().min(1),accessToken:z.string().optional(),used:z.string().optional(),
+  result:z.string().optional(),cancelResult:z.string().optional()
+})
+export const signIn = walletScope.extend({nonce:hash,signature:z.string().regex(/^0x[0-9a-fA-F]{130}$/).transform(s=>s as Hex)})

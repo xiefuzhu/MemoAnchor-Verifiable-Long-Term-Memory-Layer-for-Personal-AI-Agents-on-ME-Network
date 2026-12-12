@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MemoAnchor 个人 Agent 接口",
-    "version": "1.2.0",
-    "description": "先读 GET /health。npm run dev 启动独立本地链，npm run dev:me 用项目测试钱包已经签名的公开样例只读核验 ME，npm start 使用 ME 测试网和钱包登录。npm run mock 只响应四个 GET 示例。示例材料仅用于核验，勿用于签名。"
+    "version": "1.3.0",
+    "description": "先读 GET /health。dev:pass 提供仅限本地的 ME Pass 模拟登录，dev:me 对公开样例做真实链上只读验证。npm start 连接 ME Hub 测试网，平台授权需配置合作方凭据。"
   },
   "servers": [
     {
@@ -43,7 +43,7 @@
         ],
         "summary": "读取服务模式",
         "operationId": "getHealth",
-        "description": "先读取 mode、demoOwner 和 readOnly。公开测试网示例的 mode 为 me 且 readOnly 为 true。",
+        "description": "先读 mode、readOnly、mePass 和 demoOwner。sandbox 下演示账户也需先登录。",
         "responses": {
           "200": {
             "description": "成功",
@@ -546,7 +546,7 @@
         ],
         "summary": "申请签名挑战",
         "operationId": "postAuthChallenge",
-        "description": "向钱包展示原始 message，五分钟内进行一次 EIP-191 签名。",
+        "description": "钱包路径。五分钟一次性挑战。可把 request 交给支持 personal_sign 的钱包，签名前核对明文及账户。",
         "requestBody": {
           "required": true,
           "content": {
@@ -559,7 +559,16 @@
                 ],
                 "properties": {
                   "owner": {
-                    "$ref": "#/components/schemas/Address"
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Address"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^me1[0-9a-z]{38}$"
+                      }
+                    ],
+                    "description": "ME 钱包的 20 字节 EVM 地址或等价的 me1 格式。地址格式转换不证明签名权限。"
                   },
                   "agentId": {
                     "type": "string"
@@ -575,24 +584,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "nonce",
-                    "message",
-                    "expiresAt"
-                  ],
-                  "properties": {
-                    "nonce": {
-                      "$ref": "#/components/schemas/Hex"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "expiresAt": {
-                      "type": "string",
-                      "format": "date-time"
-                    }
-                  }
+                  "$ref": "#/components/schemas/LoginChallenge"
                 }
               }
             }
@@ -629,7 +621,16 @@
                 ],
                 "properties": {
                   "owner": {
-                    "$ref": "#/components/schemas/Address"
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Address"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^me1[0-9a-z]{38}$"
+                      }
+                    ],
+                    "description": "ME 钱包的 20 字节 EVM 地址或等价的 me1 格式。地址格式转换不证明签名权限。"
                   },
                   "agentId": {
                     "type": "string"
@@ -664,6 +665,209 @@
           "local",
           "me"
         ]
+      }
+    },
+    "/auth/me-pass/start": {
+      "post": {
+        "tags": [
+          "身份与会话"
+        ],
+        "summary": "发起 ME Pass 应用授权",
+        "operationId": "postPassStart",
+        "description": "只将平台要求的授权信息交给手机，私有 pollToken 要留在发起设备。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassStart"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId"
+                ],
+                "properties": {
+                  "owner": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/Address"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^me1[0-9a-z]{38}$"
+                      }
+                    ],
+                    "description": "ME 钱包的 20 字节 EVM 地址或等价的 me1 格式。地址格式转换不证明签名权限。"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/me-pass/callback": {
+      "get": {
+        "tags": [
+          "身份与会话"
+        ],
+        "summary": "ME Pass 平台回调",
+        "operationId": "getPassCallback",
+        "description": "仅用于平台服务端，禁止前端模拟真实回调。收到通知不代表登录成功。反向代理应关闭此路由的查询日志。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "对应的授权码"
+          },
+          {
+            "name": "accessToken",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "writeOnly": true
+            }
+          },
+          {
+            "name": "used",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "fail",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "cancelResult",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/auth/me-pass/poll": {
+      "post": {
+        "tags": [
+          "身份与会话"
+        ],
+        "summary": "领取授权结果",
+        "operationId": "postPassPoll",
+        "description": "pending 可重试。approved 仅可领取一次，成功会话限定地址和 Agent。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassPoll"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        },
+        "x-modes": [
+          "local",
+          "me"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "authCode",
+                  "pollToken"
+                ],
+                "properties": {
+                  "authCode": {
+                    "type": "string"
+                  },
+                  "pollToken": {
+                    "$ref": "#/components/schemas/Hex"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/agent/run": {
@@ -1401,6 +1605,79 @@
         ]
       }
     },
+    "/actions/da": {
+      "get": {
+        "tags": [
+          "操作回执"
+        ],
+        "summary": "准备或核验 ME-DA 批次",
+        "operationId": "getActionDa",
+        "description": "复核 Hub 证据后取最近至多四个连续版本。省略高度仅 prepared，not_found 只描述所查高度。此接口不会广播。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaEvidence"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        },
+        "x-modes": [
+          "me"
+        ],
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "example": "0xB75B3f6356a40EFb73d380ca53aaa6b45bD66F53"
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "personal"
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Hex"
+            },
+            "example": "0x01822164af212e888a6d4d2b39a7e3267514c3d3ca65324760420e344cbef4cc"
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "可选的 ME-DA 区块高度。"
+          }
+        ],
+        "security": [
+          {
+            "wallet": []
+          },
+          {}
+        ]
+      }
+    },
     "/receipts/verify": {
       "post": {
         "tags": [
@@ -1814,7 +2091,7 @@
         ],
         "summary": "仅限本地链的测试发送",
         "operationId": "postDevSend",
-        "description": "仅 npm run dev 和 dev:magpie 注册。用临时钱包发送本机准备的交易。",
+        "description": "仅本地临时链可用。dev:pass 下需要登录令牌。",
         "requestBody": {
           "required": true,
           "content": {
@@ -1867,6 +2144,70 @@
         "x-modes": [
           "local"
         ]
+      }
+    },
+    "/dev/me-pass": {
+      "post": {
+        "tags": [
+          "身份与会话"
+        ],
+        "summary": "模拟 ME Pass 的授权决定",
+        "operationId": "postDevPass",
+        "description": "仅 npm run dev:pass，在隔离的本地平台模拟回调。",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        },
+        "x-modes": [
+          "local"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "authCode",
+                  "decision"
+                ],
+                "properties": {
+                  "authCode": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "cancel",
+                      "mismatch"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/confirm": {
@@ -2002,6 +2343,15 @@
           "readOnly": {
             "type": "boolean",
             "description": "true 表示只读的 ME 测试网公开样例。省略时按 mode 处理。"
+          },
+          "mePass": {
+            "type": "string",
+            "enum": [
+              "off",
+              "sandbox",
+              "configured"
+            ],
+            "description": "缺省按 off 处理，configured 表示已配置，实际可用性以平台响应为准。"
           }
         }
       },
@@ -2522,7 +2872,8 @@
           "agentId",
           "token",
           "expiresAt",
-          "identity"
+          "identity",
+          "authMethod"
         ],
         "properties": {
           "owner": {
@@ -2540,6 +2891,13 @@
           },
           "identity": {
             "$ref": "#/components/schemas/Identity"
+          },
+          "authMethod": {
+            "type": "string",
+            "enum": [
+              "personal_sign",
+              "me_pass"
+            ]
           }
         }
       },
@@ -2935,6 +3293,328 @@
                 "type": "null"
               }
             }
+          }
+        ]
+      },
+      "LoginChallenge": {
+        "type": "object",
+        "required": [
+          "owner",
+          "agentId",
+          "meAddress",
+          "registry",
+          "chainId",
+          "nonce",
+          "message",
+          "expiresAt",
+          "request"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "meAddress": {
+            "type": "string"
+          },
+          "registry": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "chainId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nonce": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "message": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "request": {
+            "type": "object",
+            "required": [
+              "method",
+              "params"
+            ],
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "personal_sign"
+                ]
+              },
+              "params": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "$ref": "#/components/schemas/Hex"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Address"
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "原始 UTF-8 的十六进制，然后是 EVM 账户。"
+              }
+            }
+          }
+        }
+      },
+      "PassStart": {
+        "type": "object",
+        "required": [
+          "owner",
+          "agentId",
+          "appCode",
+          "authCode",
+          "pollToken",
+          "expiresAt"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "appCode": {
+            "type": "string"
+          },
+          "authCode": {
+            "type": "string"
+          },
+          "pollToken": {
+            "$ref": "#/components/schemas/Hex",
+            "description": "仅限发起登录的设备，不能放入二维码或授权链接。"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PassPoll": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "expired",
+                  "denied",
+                  "cancelled"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "status",
+              "login"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "approved"
+                ]
+              },
+              "login": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        ]
+      },
+      "DaPacket": {
+        "type": "object",
+        "required": [
+          "networkId",
+          "namespace",
+          "shareVersion",
+          "size",
+          "commitment",
+          "sha256",
+          "data"
+        ],
+        "properties": {
+          "networkId": {
+            "type": "string",
+            "enum": [
+              "me-da"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "shareVersion": {
+            "type": "integer",
+            "const": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "commitment": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64"
+          }
+        }
+      },
+      "DaPublication": {
+        "type": "object",
+        "required": [
+          "networkId",
+          "height",
+          "index",
+          "blockHash",
+          "signer",
+          "signedTxHash",
+          "blobTxHash",
+          "gasUsed",
+          "source"
+        ],
+        "properties": {
+          "networkId": {
+            "type": "string",
+            "enum": [
+              "me-da"
+            ]
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blockHash": {
+            "type": "string",
+            "pattern": "^[0-9A-F]{64}$"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "signedTxHash": {
+            "type": "string",
+            "pattern": "^[0-9A-F]{64}$"
+          },
+          "blobTxHash": {
+            "type": "string",
+            "pattern": "^[0-9A-F]{64}$"
+          },
+          "gasUsed": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "DaEvidence": {
+        "allOf": [
+          {
+            "type": "object",
+            "required": [
+              "fromVersion",
+              "toVersion",
+              "packet"
+            ],
+            "properties": {
+              "fromVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "packet": {
+                "$ref": "#/components/schemas/DaPacket"
+              }
+            }
+          },
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "prepared"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "status",
+                  "height"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "status",
+                  "height",
+                  "publication"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "verified"
+                    ]
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "publication": {
+                    "$ref": "#/components/schemas/DaPublication"
+                  }
+                }
+              }
+            ]
           }
         ]
       }

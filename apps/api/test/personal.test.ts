@@ -8,6 +8,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import Fastify, { type FastifyInstance } from 'fastify'
 import type { Hex, Prepared, Routes } from '../../../packages/schema/index.ts'
 import { startLocalChain } from '../scripts/local-chain.ts'
+import { playground } from '../scripts/playground.ts'
 import { PersonalAgent } from '../src/agent.ts'
 import { toMe } from '../src/identity.ts'
 import { editNote, rebaseDraft } from '../src/memory.ts'
@@ -216,8 +217,17 @@ test('wallet login binds address, agent and ME association without exposing a DI
   const call=request(api)
   await call('GET /memory',s,401)
   await call('POST /dev/send',{...s,operationId:('0x'+'1'.repeat(64)) as Hex},404)
-  const challenge=await call('POST /auth/challenge',s)
-  const proof={...s,nonce:challenge.nonce,signature:await wallet.signMessage({message:challenge.message})}
+  const displayed={owner:toMe(s.owner),agentId:s.agentId}
+  await call('POST /auth/me-pass/start',displayed,503)
+  await call('POST /dev/me-pass',{authCode:'demo',decision:'approve'},404)
+  const challenge=await call('POST /auth/challenge',displayed)
+  assert.equal(challenge.owner,s.owner)
+  assert.equal(challenge.meAddress,displayed.owner)
+  assert.equal(challenge.request.method,'personal_sign')
+  const [raw,owner]=challenge.request.params
+  assert.equal(owner,s.owner)
+  assert.equal(Buffer.from(raw.slice(2),'hex').toString('utf8'),challenge.message)
+  const proof={...displayed,nonce:challenge.nonce,signature:await wallet.signMessage({message:{raw}})}
   const login=await call('POST /auth/verify',proof)
   assert.equal(login.identity.via,'sub')
   assert.ok(!JSON.stringify(login).includes(did))
@@ -229,6 +239,42 @@ test('wallet login binds address, agent and ME association without exposing a DI
   did='changed'
   const next=await call('POST /auth/challenge',s)
   await call('POST /auth/verify',{...s,nonce:next.nonce,signature:await wallet.signMessage({message:next.message})},409)
+})
+
+test('ME Pass sandbox requires an encrypted account match and one private poll token',async t=>{
+  const api=await playground(30_000,undefined,true)
+  t.after(async()=>api.close())
+  const call=request(api)
+  const health=await call('GET /health',undefined)
+  assert.equal(health.mePass,'sandbox')
+  const scope={owner:health.demoOwner!,agentId:health.agentId}
+  await call('GET /memory',scope,401)
+  for (const decision of ['cancel','mismatch','approve'] as const) {
+    const start=await call('POST /auth/me-pass/start',{...scope,owner:toMe(scope.owner)})
+    assert.equal(start.owner,scope.owner)
+    const {authCode,pollToken}=start
+    const ticket={authCode,pollToken}
+    const poll=()=>call('POST /auth/me-pass/poll',ticket)
+    assert.equal((await poll()).status,'pending')
+    await call('GET /auth/me-pass/callback',{code:authCode,used:'true'})
+    assert.equal((await poll()).status,'pending')
+    await call('POST /dev/me-pass',{authCode,decision})
+    // Callback retries must not overwrite previous results or grant another session.
+    await call('GET /auth/me-pass/callback',{code:authCode,result:'success',accessToken:'retry'})
+    await call('POST /auth/me-pass/poll',{authCode,pollToken:('0x'+'0'.repeat(64)) as Hex},401)
+    const result=await poll()
+    if (decision!=='approve') {
+      assert.deepEqual(result,{status:decision==='cancel'?'cancelled':'denied'})
+      continue
+    }
+    assert.equal(result.status,'approved')
+    assert.equal(result.login.authMethod,'me_pass')
+    assert.equal(result.login.identity.via,'main')
+    assert.doesNotMatch(JSON.stringify(result),/demo-only|sandbox@example|sandbox-demo-id|accessToken|secretKey/)
+    await call('GET /memory',scope,200,result.login.token)
+    await call('GET /memory',{...scope,agentId:'other'},401,result.login.token)
+    await call('POST /auth/me-pass/poll',ticket,401)
+  }
 })
 
 test('SQLite preserves an in-flight operation on restart and offline edits never acquire a verified status',async t=>{

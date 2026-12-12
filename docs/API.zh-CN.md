@@ -1,6 +1,6 @@
 # MemoAnchor 个人 Agent 接口
 
-[OpenAPI 3.1](openapi.json) · [共享类型](../packages/schema/index.ts) · [HTTP 路由](../apps/api/src/server.ts)
+[ME Pass 授权联调](ME-Pass.zh-CN.md) · [OpenAPI 3.1](openapi.json) · [共享类型](../packages/schema/index.ts) · [HTTP 路由](../apps/api/src/server.ts)
 
 ## Flutter 联调
 
@@ -16,17 +16,18 @@ npm run dev
 
 | 命令 | /health.mode | 适用范围 | 签名方式 |
 | --- | --- | --- | --- |
-| `npm run dev` | `local` | 24 条路由，本地文本检索，未启用模型写入 | 演示地址免登录，使用 `/dev/send` |
+| `npm run dev` | `local` | 本地文本检索，未启用模型写入 | 演示地址免登录，使用 `/dev/send` |
 | `npm run dev:magpie` | `local` | 检索和记忆提取调用本机 `127.0.0.1:3425/v1` 的 `zhipu/glm-5.3-flash` | 同上 |
+| `npm run dev:pass` | `local` | 独立 ME Pass 模拟平台，`mePass=sandbox` | 演示地址也需要先登录，见[授权流程](ME-Pass.zh-CN.md) |
 | `npm run dev:me` | `me` | 免钱包，读取已上链的公开虚构样例，实时查询 ME | `readOnly=true`，不签名 |
-| `npm start` | `me` | ME 测试网，SQLite 持久化，23 条路由 | 钱包登录和签名，无 `/dev/send` |
+| `npm start` | `me` | ME 测试网，SQLite 持久化，可配置 ME Pass | 钱包或平台登录，交易由钱包签名，无 `/dev/*` |
 | `npm run mock` | `mock` | 仅 `/health`、`/memory`、`/recall`、`/identity` 四个固定 GET 示例 | 不签名，所有状态均为示意 |
 
 一次启动一种模式。电脑访问 `http://127.0.0.1:8787`，[Android 官方模拟器](https://developer.android.com/studio/run/emulator-networking-address) 用 `http://10.0.2.2:8787`，Android USB 真机可先在电脑执行 `adb reverse tcp:8787 tcp:8787` 后用回环地址。可用 `PORT` 换端口。服务仅监听电脑回环地址。
 
 下文 `S` 表示顶层字段 `owner`（0x 开头的 EVM 地址）和 `agentId`（建议 `personal`）。GET 用 UTF-8 查询参数，POST 用 `application/json`，无 `data` 外层。版本是正整数，时间为 UTC ISO 8601。哈希、地址和交易数据保留 0x 前缀。
 
-想先验证完整调用链，可在 `apps/api` 执行 `npm run demo`。若本机已启动 Magpie，用 `npm run demo -- --magpie`。命令自建临时链和随机端口，完成检索、单条核验、改动告警、签名及回执验证后退出，不占用 8787。要复现自然语言写入、改口、签名、核验和恢复全过程，启动本机 Magpie 后执行 `npm run demo:remember`。该脚本使用虚构语句和独立本地链，不消耗测试 MEC。
+想先验证完整调用链，可在 `apps/api` 执行 `npm run demo`。若本机已启动 Magpie，用 `npm run demo -- --magpie`。命令自建临时链和随机端口，完成检索、单条核验、改动告警、签名及回执验证后退出，不占用 8787。要复现自然语言写入、改口、签名、核验和恢复全过程，启动本机 Magpie 后执行 `npm run demo:remember`。该脚本使用虚构语句和独立本地链，不消耗测试 MEC。加 `-- --pass` 可同时演示本机模拟的 ME Pass 授权。
 
 ### 真链演示 · 无需钱包
 
@@ -47,15 +48,33 @@ npm run dev
 
 ### ME-DA 批次与回读
 
-上面的四笔交易在 ME Hub 确认。ME-DA 是独立网络，不能根据 Hub 交易成功或余额判断 DA 发布状态。以下命令在 `apps/api` 运行，独立于 Flutter 的 HTTP 接口。
+上面的四笔交易在 ME Hub 确认。ME-DA 是独立网络，不能根据 Hub 交易成功或余额判断 DA 发布状态。使用已确认的 ME Hub 操作回执，前端可请求 `GET /actions/da`，传 `S + id + height?`。后端复查签名、链上事件与版本根，从该回执使用的版本往前取最多四个连续版本。返回 `{status,fromVersion,toVersion,packet,height?,publication?}`，不发送交易。
+
+| 状态 | 界面含义 |
+| --- | --- |
+| `prepared` | 未传高度，仅生成批次。展示“已准备”，不可显示 DA 已发布 |
+| `not_found` | 指定高度没有该批次的成功付款记录。只代表此高度 |
+| `verified` | 同一交易位置的原始数据、命名空间、承诺、付款及执行事件匹配。用 `publication` 展示真实付款人、区块、交易哈希和来源 |
+
+`packet` 中的 `data,namespace,commitment` 为 Base64，`sha256` 为不带前缀的十六进制。`signedTxHash` 是内部付款哈希，`blobTxHash` 是带数据的完整交易哈希。两者均为 ME-DA 十六进制哈希，不加 `0x`。回读可识别由其他付款人发布的完全相同的批次，Hub 操作所有者由原回执确定。
+
+命令行在 `apps/api` 运行，以下提交命令仅针对项目公开的三版示例。
 
 | 操作 | 命令 | 实际结果 |
 | --- | --- | --- |
 | 准备批次 | `npm run me:da` | 先复核四笔 Hub 存证，再写入 `.local/personal-da-packet.json` 并查询 DA 账户。此命令不签名、不广播 |
 | 核对费用 | 同上，账户已有 `udmec` 时 | 模拟 Cosmos 付款，得到 `.local/personal-da-request.json`，含 `fee` 和 Base64 编码的 `signDoc` |
 | 提交已签名批次 | `npm run me:da -- --submit` | 只接受该批次和当前序号的外部签名。交易被节点接收后继续等待区块，不把接收消息当作发布证明 |
-| 断线恢复 | `npm run me:da -- --resume` | 从本机记录的高度继续找匹配交易，不重复发送 |
+| 断线恢复 | `npm run me:da -- --resume` | 优先用付款哈希定位区块，索引不可用时从本机记录的高度继续查找，不重复发送 |
 | 独立复查 | `npm run me:da -- --height <区块高度>` | 从 ME-DA 读取该高度的区块和执行结果，核验批次、付款消息与事件。只有匹配时写入 `.local/personal-da-verified.json` |
+
+可用 `npm run me:da -- --inspect 487D7BE63ACD25066EEADDD20EB0ADBD6B2594816868F9B2895F929039092D53` 复验[公开测试区块 2436221](https://beta-da-26657.explorer-testnet.me/block?height=2436221) 中一笔其他应用的 57 分片交易。该命令只核对读取器，不生成项目发布凭据。将这个高度传给项目样例接口应得到 `not_found`。如果网络连接超时，在 Git Bash 可用 IPv4 优先重试这条只读命令。
+
+```bash
+NODE_OPTIONS=--dns-result-order=ipv4first npm run me:da -- --inspect 487D7BE63ACD25066EEADDD20EB0ADBD6B2594816868F9B2895F929039092D53
+```
+
+发送交易后若超时，改用 `npm run me:da -- --resume` 继续核验已有付款，不要再次签名。
 
 当前批次为 349 字节，包含格式标识、Hub 链 ID、合约和钱包地址、Agent 键、版本号、三组记忆根和交易哈希，以及一组操作摘要和交易哈希。无笔记、提示词、模型回答、盐或 ME ID。承诺为 `Cc1fT1bmW1uXh1RwAWFA6SYTC5e0iSa4AuwC4xj/mmQ=`。生成承诺只说明批次已准备好。
 
@@ -75,7 +94,7 @@ npm run dev
 
 | 接口 | 输入 | 结果 |
 | --- | --- | --- |
-| `GET /health` | 无 | `mode, chainId, registry, agentId, recall, demoOwner?, readOnly?` |
+| `GET /health` | 无 | `mode, chainId, registry, agentId, recall, demoOwner?, readOnly?, mePass?` |
 | `GET /memory` | S + `version?` | `Memory`，含 `head, version, dirty, restoredFrom, notes, snapshots, actions, candidate?` |
 | `GET /memory/diff` | S + `from?, to?` | `{from,to,changes}`，对比签名版本或当前草稿 |
 | `POST /agent/remember` | S + `text` | `{outcome,changes,action,candidate?}`，从当前用户原话中提取个人笔记 |
@@ -152,12 +171,16 @@ npm run dev
 | 接口 | 输入 | 结果 |
 | --- | --- | --- |
 | `GET /identity` | `owner` 可用 `me1…` 或 `0x…` | `{address,meAddress,status,via?}`，公开查询 |
-| `POST /auth/challenge` | S | `{nonce,message,expiresAt}`，五分钟一次性挑战 |
-| `POST /auth/verify` | S + `nonce,signature` | `{owner,agentId,token,expiresAt,identity}` |
+| `POST /auth/challenge` | S，owner 可传 `me1…` 或 `0x…` | `{owner,agentId,meAddress,chainId,registry,nonce,message,expiresAt,request}`，五分钟一次性挑战 |
+| `POST /auth/verify` | S + `nonce,signature`，owner 同上 | `{owner,agentId,token,expiresAt,identity,authMethod}` |
+| `POST /auth/me-pass/start` | S，owner 同上 | 申请单次授权码，返回私有 `pollToken` 和过期时间 |
+| `GET /auth/me-pass/callback` | 仅 ME 平台回调 | 平台令牌仅由后端处理 |
+| `POST /auth/me-pass/poll` | `authCode,pollToken` | [领取受限会话](ME-Pass.zh-CN.md)，成功状态为 `approved` |
+| `POST /dev/me-pass` | `authCode,decision` | 仅在 `dev:pass` 模拟用户授权决定 |
 | `POST /backup` | S + `password` | `Backup`，scrypt + AES-256-GCM，导出已签名快照和已签名回执 |
 | `POST /import` | S + `password,backup,onConflict?` | `Memory`，验证所有权、网络、版本连续性、最新根和回执后写入 |
 
-常规 `npm start` 公开 `/health`、`/identity`、两个登录接口，以及仅核验自带材料的 `/receipts/verify` 和附带 `proof` 的 `/verify`。整版核验依然需要登录。让钱包对 `message` 的原始 UTF-8 字节做 EIP-191 `personal_sign`，提交 65 字节的十六进制签名。其余接口携带 `Authorization: Bearer <token>`，有效期 8 小时，限该地址和 Agent，服务重启后重新登录。不要提交私钥或助记词。
+常规 `npm start` 公开 `/health`、`/identity`、钱包和 ME Pass 登录接口，以及仅核验自带材料的 `/receipts/verify` 和附带 `proof` 的 `/verify`。整版核验依然需要登录。钱包路径的 `request` 是 `{method:"personal_sign",params:[原文的 UTF-8 十六进制,规范化 0x 地址]}`。核对地址和网络后交给支持该方法的钱包，不要再次编码、预先哈希或改变换行。提交 65 字节的十六进制签名。登录响应的 `authMethod` 区分 `personal_sign` 与 `me_pass`，后续都用响应中的 `0x` 地址。其余接口携带 `Authorization: Bearer <token>`，有效期 8 小时，限该地址和 Agent，服务重启后重新登录。不要提交私钥或助记词。
 
 `linked` 表示从 ME Hub 查到主账户 `main` 或子账户 `sub` 关联，`unlinked` 表示未关联，`unavailable` 表示服务不可查。首次以已关联地址登录后，本地保存绑定摘要，后续快照将其纳入根。已有绑定的工作区需要匹配的 ME ID。未绑定的钱包可使用地址登录，只显示钱包已验证。关联查询不会发起 ME ID 注册或子账户绑定交易。
 
@@ -179,6 +202,10 @@ npm run dev
 | `409 PROOF_MISMATCH / TX_MISMATCH / BINDING_MISMATCH` | 保留现有数据，核对证明、钱包或交易，不显示成功 |
 | `409 UNSAVED_CHANGES / WORKSPACE_CHANGED` | 本地有草稿或编辑冲突，先刷新和保留本地修改 |
 | `422 DECRYPT_FAILED` | 核对备份文件与密码 |
+| `409 DA_PAYMENT_REJECTED` | 找到匹配的 DA 交易，但执行失败，不能标记为已发布 |
+| `409 ME_TESTNET_REQUIRED / RECEIPT_REQUIRED` | DA 批次需要 ME Hub 测试网上已确认的操作回执 |
+| `503 ME_PASS_UNCONFIGURED / ME_PASS_UNAVAILABLE` | 区分缺少应用配置与上游调用失败。可切换到钱包签名登录 |
+| `503 DA_UNAVAILABLE` | 当前无法取得可信区块和付款证据，保留已有 Hub 状态 |
 | `503 CHAIN_UNAVAILABLE / IDENTITY_UNAVAILABLE` | 等待对应网络恢复后重试 |
 
 真实服务错误统一返回 `{code,message}`。`npm run me:proof` 只读复核已部署合约与连通性存证。`MEMO_ENV=.env.example npm run me:simulate` 在一次 `eth_call` 内模拟两次追加和新旧版本操作，不会产生个人链上交易。

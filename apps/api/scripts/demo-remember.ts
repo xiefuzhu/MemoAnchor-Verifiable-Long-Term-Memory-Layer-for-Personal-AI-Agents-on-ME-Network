@@ -5,23 +5,35 @@ import type { Health, Prepared, Recall, Routes, Verification } from '../../../pa
 import { magpie, playground } from './playground.ts'
 
 const model=magpie()!
-const api=await playground(30_000,model)
+const withPass=process.argv.includes('--pass')
+const api=await playground(30_000,model,withPass)
 try {
   const url=await api.listen({host:'127.0.0.1',port:0})
   const health=await (await fetch(url+'/health')).json() as Health
   const scope={owner:health.demoOwner!,agentId:'learning'}
+  const headers:Record<string,string>={}
   async function call<K extends keyof Routes>(route:K,fields:Omit<Routes[K][0],keyof typeof scope>):Promise<Routes[K][1]> {
     const [method,path]=route.split(' ')
     const data={...scope,...fields}
     const res=method==='GET'
-      ? await fetch(url+path+'?'+new URLSearchParams(data as Record<string,string>))
-      : await fetch(url+path,{method,headers:{'content-type':'application/json'},body:JSON.stringify(data)})
+      ? await fetch(url+path+'?'+new URLSearchParams(data as Record<string,string>),{headers})
+      : await fetch(url+path,{method,headers:{...headers,'content-type':'application/json'},body:JSON.stringify(data)})
     if (!res.ok) throw Error(route+' '+res.status+' '+(await res.json() as {code:string}).code)
     return await res.json() as Routes[K][1]
   }
   async function sign({operationId}:Prepared) {
     const tx=await call('POST /dev/send',{operationId})
     assert.equal((await call('POST /confirm',{operationId,...tx})).status,'confirmed')
+  }
+  if (withPass) {
+    assert.equal(health.mePass,'sandbox')
+    const {authCode,pollToken}=await call('POST /auth/me-pass/start',{})
+    await call('POST /dev/me-pass',{authCode,decision:'approve'})
+    const auth=await call('POST /auth/me-pass/poll',{authCode,pollToken})
+    assert.equal(auth.status,'approved')
+    assert.equal(auth.login.authMethod,'me_pass')
+    headers.authorization='Bearer '+auth.login.token
+    console.log('ME Pass sandbox login · simulated identity',auth.login.identity.status)
   }
   const remember=(text:string)=>call('POST /agent/remember',{text})
   console.log('Local EVM',health.chainId,model.name)

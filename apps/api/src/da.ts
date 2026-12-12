@@ -32,46 +32,69 @@ export function encodeBatch(target:Target,scope:Scope,versions:Checkpoint[],rece
   return Buffer.concat([hexToBytes(header),...hashes.map(h=>hexToBytes(h))])
 }
 
-// Celestia-compatible V0 commitment used by ME-DA. A single share has one NMT
-// leaf and a one-element Tendermint Merkle tree over the namespaced root.
+// V0 sparse shares up to the 64-subtree threshold. With width one, each
+// namespaced leaf is itself an NMT root. MemoAnchor publishes just one share.
+// https://github.com/celestiaorg/go-square/blob/main/inclusion/commitment.go
 export function shareCommitment(ns:Uint8Array,bytes:Uint8Array) {
-  if (ns.length!==29 || ns[0]!==0 || !bytes.length || bytes.length>478)
-    throw Error('Expected a V0 namespace and 1..478 bytes.')
-  const share=Buffer.alloc(512)
-  share.set(ns)
-  share[29]=1
-  share.writeUInt32BE(bytes.length,30)
-  share.set(bytes,34)
-  const prefix=Uint8Array.of(0)
-  const leaf=sha256(prefix,ns,share)
-  return sha256(prefix,ns,ns,leaf)
+  if (ns.length!==29 || ns[0]!==0 || !bytes.length || bytes.length>64*482-4)
+    throw Error('Expected a V0 namespace and 1..64 shares.')
+  const leaf=Uint8Array.of(0),branch=Uint8Array.of(1)
+  let level:Buffer[]=[]
+  for (let offset=0;offset<bytes.length;) {
+    const share=Buffer.alloc(512)
+    share.set(ns)
+    const start=offset===0?34:30
+    if (!offset) {
+      share[29]=1
+      share.writeUInt32BE(bytes.length,30)
+    }
+    share.set(bytes.subarray(offset,offset+512-start),start)
+    level.push(sha256(leaf,ns,ns,sha256(leaf,ns,share)))
+    offset+=512-start
+  }
+  while (level.length>1) {
+    const next:Buffer[]=[]
+    for(let i=0;i<level.length;i+=2)
+      next.push(level[i+1]?sha256(branch,level[i],level[i+1]):level[i])
+    level=next
+  }
+  return level[0]
 }
 
-export function payForBlob(signer:string,bytes:Uint8Array) {
-  const commitment=shareCommitment(namespace,bytes)
+export function describeBatch(data:Buffer) {
+  return {networkId:'me-da' as const,namespace:namespace.toString('base64'),shareVersion:0 as const,
+    size:data.length,commitment:shareCommitment(namespace,data).toString('base64'),
+    sha256:sha256(data).toString('hex'),data:data.toString('base64')}
+}
+
+export function payForBlob(signer:string,bytes:Uint8Array,ns:Uint8Array=namespace) {
+  const commitment=shareCommitment(ns,bytes)
   // MsgPayForBlobs field 8 contains the packed share versions.
-  const value=BinaryWriter.create().uint32(10).string(signer).uint32(18).bytes(namespace)
+  const value=BinaryWriter.create().uint32(10).string(signer).uint32(18).bytes(ns)
     .uint32(26).fork().uint32(bytes.length).ldelim().uint32(34).bytes(commitment)
     .uint32(66).fork().uint32(0).ldelim().finish()
   return {typeUrl:paymentType,value}
 }
 
-export function wrapBlob(tx:Uint8Array,bytes:Uint8Array) {
-  const blob=BinaryWriter.create().uint32(10).bytes(namespace.subarray(1)).uint32(18).bytes(bytes).finish()
+export function wrapBlob(tx:Uint8Array,bytes:Uint8Array,ns:Uint8Array=namespace) {
+  const blob=BinaryWriter.create().uint32(10).bytes(ns.subarray(1)).uint32(18).bytes(bytes).finish()
   return Buffer.from(BinaryWriter.create().uint32(10).bytes(tx).uint32(18).bytes(blob)
     .uint32(26).string('BLOB').finish())
 }
 
 // A payment event by itself cannot establish that the expected bytes were published.
-export function matchBatch(raw:Buffer,bytes:Uint8Array,signer:string) {
+export function matchBatch(raw:Buffer,bytes:Uint8Array,signer?:string,ns:Uint8Array=namespace) {
   const reader=new BinaryReader(raw)
   if (reader.uint32()!==10) return null
   const signed=reader.bytes()
-  if (!wrapBlob(signed,bytes).equals(raw)) return null
+  if (!wrapBlob(signed,bytes,ns).equals(raw)) return null
   const tx=TxRaw.decode(signed)
   const {messages}=TxBody.decode(tx.bodyBytes)
-  const expected=payForBlob(signer,bytes)
-  if (messages.length!==1 || messages[0].typeUrl!==expected.typeUrl ||
-      !Buffer.from(messages[0].value).equals(expected.value)) return null
-  return {signedTxHash:sha256(signed).toString('hex').toUpperCase(),blobTxHash:sha256(raw).toString('hex').toUpperCase()}
+  if (messages.length!==1 || messages[0].typeUrl!==paymentType) return null
+  const pay=new BinaryReader(messages[0].value)
+  if (pay.uint32()!==10) return null
+  const payer=pay.string()
+  if (signer && payer!==signer) return null
+  if (!Buffer.from(messages[0].value).equals(payForBlob(payer,bytes,ns).value)) return null
+  return {signer:payer,signedTxHash:sha256(signed).toString('hex').toUpperCase(),blobTxHash:sha256(raw).toString('hex').toUpperCase()}
 }

@@ -9,11 +9,13 @@ import { Problem } from './errors.ts'
 import { resolveIdentity, toEvm, type IdentityLookup } from './identity.ts'
 import * as input from './input.ts'
 import { keyOf } from './memory.ts'
+import { passAuth, type PassConfig } from './me-pass.ts'
 import { verifyNote, verifyReceipt } from './proofs.ts'
 
 type Options={
   local?:{owner:Hex;send:(tx:Tx)=>Promise<Hex>}
   publicSample?:Scope
+  mePass?:PassConfig
   lookup?:IdentityLookup; idleMs?:number
 }
 
@@ -22,6 +24,7 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
   const {chain,store}=agent
   const app=Fastify({logger:false,bodyLimit:32*1024*1024})
   const auth=walletAuth(chain.target,store,lookup)
+  const pass=passAuth(options.mePass,auth.issueSession)
   const timers=new Map<string,NodeJS.Timeout>()
 
   // A burst of edits produces a single unsigned candidate. Never ask a background task to sign.
@@ -57,7 +60,7 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
   app.setNotFoundHandler((_req,res)=>res.code(404).send({code:'NOT_FOUND',message:'Unknown route.'}))
 
   app.get('/health',async():Promise<Health>=>({
-    mode:local?'local':'me',...chain.target,agentId:'personal',recall:agent.model?'model':'text',
+    mode:local?'local':'me',mePass:!options.mePass?'off':local?'sandbox':'configured',...chain.target,agentId:'personal',recall:agent.model?'model':'text',
     ...(local?{demoOwner:local.owner}:{}),
     ...(publicSample?{demoOwner:publicSample.owner,agentId:publicSample.agentId,readOnly:true}:{})
   }))
@@ -67,7 +70,10 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
     try {address=toEvm(owner)} catch {throw new Problem(400,'INVALID_OWNER','Expected an EVM or ME address.')}
     return (await lookup(address)).identity
   })
-  app.post('/auth/challenge',async req=>auth.challenge(input.scope.parse(req.body)))
+  app.post('/auth/me-pass/start',async req=>pass.start(input.walletScope.parse(req.body)))
+  app.get('/auth/me-pass/callback',async req=>pass.callback(input.passCallback.parse(req.query)))
+  app.post('/auth/me-pass/poll',async req=>pass.poll(input.passPoll.parse(req.body)))
+  app.post('/auth/challenge',async req=>auth.challenge(input.walletScope.parse(req.body)))
   app.post('/auth/verify',async req=>{
     const data=input.signIn.parse(req.body)
     return auth.login(data,data.nonce,data.signature)
@@ -78,7 +84,7 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
       if (keyOf(scope)!==keyOf(publicSample)) throw new Problem(403,'SAMPLE_ONLY','Select the public demo workspace.')
       return
     }
-    if (scope.owner!==local?.owner) auth.authorize(scope,header)
+    if (options.mePass || scope.owner!==local?.owner) auth.authorize(scope,header)
   }
   function route<T extends Scope>(method:'GET'|'POST',url:string,schema:z.ZodType<T>,run:(scope:Scope,data:T)=>unknown) {
     app.route({method,url,handler:async req=>{
@@ -118,6 +124,7 @@ export function createServer(agent:PersonalAgent,options:Options={}) {
   route('POST','/actions',input.report,(s,d)=>agent.report(s,d))
   route('POST','/actions/anchor',input.actionRef,(s,d)=>agent.anchor(s,d.id))
   route('POST','/actions/verify',input.actionRef,(s,d)=>verifyReceipt(chain,s,agent.receipt(s,d.id)))
+  route('GET','/actions/da',input.daEvidence,(s,d)=>agent.da(s,d.id,d.height))
   route('GET','/actions/receipt',input.actionRef,(s,d)=>agent.receipt(s,d.id))
   app.post('/receipts/verify',async req=>{
     const data=input.portable.parse(req.body)

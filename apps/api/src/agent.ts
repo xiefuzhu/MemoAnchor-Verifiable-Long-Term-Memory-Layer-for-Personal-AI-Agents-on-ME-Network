@@ -1,7 +1,9 @@
 import { zeroHash } from 'viem'
-import type { Action, Backup, Confirmation, Hex, Memory, MemoryDiff, Note, NoteInput, Prepared, Remembered, Revision, Scope, ToolReceipt, Tx } from '../../../packages/schema/index.ts'
+import type { Action, Backup, Confirmation, DaEvidence, Hex, Memory, MemoryDiff, Note, NoteInput, Prepared, Remembered, Revision, Scope, ToolReceipt, Tx } from '../../../packages/schema/index.ts'
 import { openBackup, seal } from './backup.ts'
 import type { Commitment, Registry } from './chain.ts'
+import { describeBatch, encodeBatch } from './da.ts'
+import { checkNetwork, PaymentRejected, readPublication, UnmatchedBlock } from './da-reader.ts'
 import { Problem, conflict, unavailable } from './errors.ts'
 import { canonical } from './hashing.ts'
 import { bundle } from './input.ts'
@@ -204,6 +206,35 @@ export class PersonalAgent {
   }
 
   receipt(scope:Scope,id:Hex) { return actionAt(this.store.read(scope),id) }
+
+  async da(scope:Scope,id:Hex,height?:number):Promise<DaEvidence> {
+    if (this.chain.target.chainId!==400) conflict('ME_TESTNET_REQUIRED','Use a signed ME Hub testnet receipt.')
+    const state=this.store.read(scope)
+    const receipt=actionAt(state,id)
+    if (!receipt.txHash) conflict('RECEIPT_REQUIRED','Confirm the action on ME Hub first.')
+    const end=receipt.version
+    const start=Math.max(1,end-3)
+    const versions=Array.from({length:end-start+1},(_,i)=>versionAt(state,start+i))
+    const head=await headOf(this.chain,scope)
+    if (head===null) unavailable()
+    const checks=await Promise.all([verifyReceipt(this.chain,scope,receipt),
+      ...versions.map(v=>verifyVersion(this.chain,scope,v,head))])
+    for(const check of checks) requireProof(check.status)
+    if (versions.at(-1)?.root!==receipt.root) conflict('PROOF_MISMATCH','Unexpected action root.')
+    const data=encodeBatch(this.chain.target,scope,versions,receipt)
+    const evidence={fromVersion:start,toVersion:end,packet:describeBatch(data)}
+    if (!height) return {...evidence,status:'prepared'}
+    try {
+      const tip=await checkNetwork()
+      if (height>tip) return {...evidence,status:'not_found',height}
+      const publication=await readPublication(height,undefined,data)
+      return {...evidence,status:'verified',height,publication}
+    } catch (error) {
+      if (error instanceof UnmatchedBlock) return {...evidence,status:'not_found',height}
+      if (error instanceof PaymentRejected) conflict('DA_PAYMENT_REJECTED','The DA transaction did not succeed.')
+      throw new Problem(503,'DA_UNAVAILABLE','Could not confirm the DA block and payment. Retry later.')
+    }
+  }
 
   async snapshot(scope:Scope):Promise<Prepared> {
     const {state}=await this.context(scope)

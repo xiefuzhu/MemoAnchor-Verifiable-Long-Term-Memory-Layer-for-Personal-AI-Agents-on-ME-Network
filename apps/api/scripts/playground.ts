@@ -5,6 +5,7 @@ import { Store } from '../src/store.ts'
 import { type Model } from '../src/recall.ts'
 import { createServer } from '../src/server.ts'
 import { startLocalChain } from './local-chain.ts'
+import { passSandbox } from './pass-sandbox.ts'
 
 export function magpie():Model {
   return {baseURL:'http://127.0.0.1:3425/v1',key:process.env.MAGPIE_API_KEY,
@@ -12,7 +13,7 @@ export function magpie():Model {
 }
 
 // Only the sample text is reused. IDs, roots, receipts and transactions are generated afresh.
-export async function playground(idleMs:number,model?:Model) {
+export async function playground(idleMs:number,model?:Model,withPass=false) {
   const local=await startLocalChain()
   const store=new Store(':memory:')
   const agent=new PersonalAgent(store,local.chain)
@@ -32,7 +33,9 @@ export async function playground(idleMs:number,model?:Model) {
     const {action}=await agent.run(scope,'出行')
     await sign(await agent.anchor(scope,action.id))
     agent.model=model
-    const api=createServer(agent,{local,idleMs})
+    const sandbox=withPass?await passSandbox(local.owner):undefined
+    const api=createServer(agent,{local,idleMs,mePass:sandbox?.config,lookup:sandbox?.lookup})
+    sandbox?.attach(api)
     api.addHook('onClose',async()=>{store.close();local.close()})
     return api
   } catch (error) {
