@@ -1,0 +1,2377 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MemoAnchor 个人 Agent 接口",
+    "version": "1.0.0-preview",
+    "description": "当前服务仅实现四个 GET 只读模拟接口。其他 18 项按共享类型列出后续约定，模拟环境调用均为 404。样本哈希、验签状态和账户只供界面展示。不得用样本发起签名。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8787",
+      "description": "本机 npm run mock"
+    },
+    {
+      "url": "http://10.0.2.2:8787",
+      "description": "Android 官方模拟器访问开发机"
+    }
+  ],
+  "tags": [
+    {
+      "name": "已提供 · 只读模拟"
+    },
+    {
+      "name": "仅约定 · 身份"
+    },
+    {
+      "name": "仅约定 · 记忆"
+    },
+    {
+      "name": "仅约定 · 审计"
+    },
+    {
+      "name": "仅约定 · 迁移"
+    },
+    {
+      "name": "仅约定 · 交易"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "已提供 · 只读模拟"
+        ],
+        "summary": "[模拟] 读取服务模式",
+        "operationId": "getHealth",
+        "description": "固定为 mock。读取 demoOwner 和 agentId 后再查询工作区。",
+        "x-implementation": "mock-only",
+        "responses": {
+          "200": {
+            "description": "示例数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "mode": "mock",
+                  "agentId": "personal",
+                  "demoOwner": "0x1111111111111111111111111111111111111111",
+                  "chainId": 0,
+                  "registry": "0x0000000000000000000000000000000000000000",
+                  "recall": "text"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/memory": {
+      "get": {
+        "tags": [
+          "已提供 · 只读模拟"
+        ],
+        "summary": "[模拟] 读取记忆与时间轴",
+        "operationId": "getMemory",
+        "description": "按约定发送工作区参数。模拟服务仅识别 version=1，返回前两条笔记并保留完整的时间轴与审计列表。其他版本默认返回 v2。",
+        "x-implementation": "mock-only",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "example": "0x1111111111111111111111111111111111111111"
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "personal"
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "示例数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Memory"
+                },
+                "examples": {
+                  "current": {
+                    "summary": "默认 v2",
+                    "value": {
+                      "owner": "0x1111111111111111111111111111111111111111",
+                      "agentId": "personal",
+                      "head": 2,
+                      "version": 2,
+                      "dirty": false,
+                      "restoredFrom": null,
+                      "notes": [
+                        {
+                          "id": "n1",
+                          "title": "旅行偏好",
+                          "body": "跨城出差优先直达高铁，上午十点之后出发。",
+                          "tags": [
+                            "出行",
+                            "交通"
+                          ],
+                          "links": [],
+                          "updatedAt": "2026-12-12T02:00:00.000Z"
+                        },
+                        {
+                          "id": "n2",
+                          "title": "杭州项目",
+                          "body": "下周需要去杭州，与产品组确认原型。",
+                          "tags": [
+                            "项目",
+                            "杭州"
+                          ],
+                          "links": [
+                            "n1",
+                            "n3"
+                          ],
+                          "updatedAt": "2026-12-12T03:00:00.000Z"
+                        },
+                        {
+                          "id": "n3",
+                          "title": "隐私边界",
+                          "body": "对外分享行程前先隐去住址和私人电话。",
+                          "tags": [
+                            "隐私"
+                          ],
+                          "links": [],
+                          "updatedAt": "2026-12-12T04:00:00.000Z"
+                        }
+                      ],
+                      "snapshots": [
+                        {
+                          "version": 2,
+                          "root": "0x2222222222222222222222222222222222222222222222222222222222222222",
+                          "parentRoot": "0x1111111111111111111111111111111111111111111111111111111111111111",
+                          "txHash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                          "createdAt": "2026-12-12T05:00:00.000Z",
+                          "noteCount": 3,
+                          "restoredFrom": null,
+                          "status": "current"
+                        },
+                        {
+                          "version": 1,
+                          "root": "0x1111111111111111111111111111111111111111111111111111111111111111",
+                          "parentRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+                          "txHash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                          "createdAt": "2026-12-12T04:00:00.000Z",
+                          "noteCount": 2,
+                          "restoredFrom": null,
+                          "status": "historical"
+                        }
+                      ],
+                      "actions": [
+                        {
+                          "id": "0x3333333333333333333333333333333333333333333333333333333333333333",
+                          "tool": "travel.plan",
+                          "summary": "生成杭州出差行程草案",
+                          "at": "2026-12-12T06:00:00.000Z",
+                          "version": 2,
+                          "root": "0x2222222222222222222222222222222222222222222222222222222222222222",
+                          "digest": "0x4444444444444444444444444444444444444444444444444444444444444444",
+                          "txHash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                          "status": "verified"
+                        }
+                      ]
+                    }
+                  },
+                  "historical": {
+                    "summary": "查询 version=1",
+                    "value": {
+                      "owner": "0x1111111111111111111111111111111111111111",
+                      "agentId": "personal",
+                      "head": 2,
+                      "version": 1,
+                      "dirty": false,
+                      "restoredFrom": null,
+                      "notes": [
+                        {
+                          "id": "n1",
+                          "title": "旅行偏好",
+                          "body": "跨城出差优先直达高铁，上午十点之后出发。",
+                          "tags": [
+                            "出行",
+                            "交通"
+                          ],
+                          "links": [],
+                          "updatedAt": "2026-12-12T02:00:00.000Z"
+                        },
+                        {
+                          "id": "n2",
+                          "title": "杭州项目",
+                          "body": "下周需要去杭州，与产品组确认原型。",
+                          "tags": [
+                            "项目",
+                            "杭州"
+                          ],
+                          "links": [
+                            "n1",
+                            "n3"
+                          ],
+                          "updatedAt": "2026-12-12T03:00:00.000Z"
+                        }
+                      ],
+                      "snapshots": [
+                        {
+                          "version": 2,
+                          "root": "0x2222222222222222222222222222222222222222222222222222222222222222",
+                          "parentRoot": "0x1111111111111111111111111111111111111111111111111111111111111111",
+                          "txHash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                          "createdAt": "2026-12-12T05:00:00.000Z",
+                          "noteCount": 3,
+                          "restoredFrom": null,
+                          "status": "current"
+                        },
+                        {
+                          "version": 1,
+                          "root": "0x1111111111111111111111111111111111111111111111111111111111111111",
+                          "parentRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+                          "txHash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                          "createdAt": "2026-12-12T04:00:00.000Z",
+                          "noteCount": 2,
+                          "restoredFrom": null,
+                          "status": "historical"
+                        }
+                      ],
+                      "actions": [
+                        {
+                          "id": "0x3333333333333333333333333333333333333333333333333333333333333333",
+                          "tool": "travel.plan",
+                          "summary": "生成杭州出差行程草案",
+                          "at": "2026-12-12T06:00:00.000Z",
+                          "version": 2,
+                          "root": "0x2222222222222222222222222222222222222222222222222222222222222222",
+                          "digest": "0x4444444444444444444444444444444444444444444444444444444444444444",
+                          "txHash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                          "status": "verified"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recall": {
+      "get": {
+        "tags": [
+          "已提供 · 只读模拟"
+        ],
+        "summary": "[模拟] 回溯命中示例",
+        "operationId": "getRecall",
+        "description": "模拟服务固定返回旅行偏好。查询和版本不会改变样本。",
+        "x-implementation": "mock-only",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "example": "0x1111111111111111111111111111111111111111"
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "personal"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "出行"
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "示例数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recall"
+                },
+                "example": {
+                  "mode": "text",
+                  "hits": [
+                    {
+                      "note": {
+                        "id": "n1",
+                        "title": "旅行偏好",
+                        "body": "跨城出差优先直达高铁，上午十点之后出发。",
+                        "tags": [
+                          "出行",
+                          "交通"
+                        ],
+                        "links": [],
+                        "updatedAt": "2026-12-12T02:00:00.000Z"
+                      },
+                      "version": 2,
+                      "reason": "出行偏好"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/identity": {
+      "get": {
+        "tags": [
+          "已提供 · 只读模拟"
+        ],
+        "summary": "[模拟] 读取身份状态",
+        "operationId": "getIdentity",
+        "description": "模拟服务固定返回 unavailable，不查询真实身份。",
+        "x-implementation": "mock-only",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0x1111111111111111111111111111111111111111"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "示例数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                },
+                "example": {
+                  "address": "0x1111111111111111111111111111111111111111",
+                  "meAddress": "",
+                  "status": "unavailable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/challenge": {
+      "post": {
+        "tags": [
+          "仅约定 · 身份"
+        ],
+        "summary": "[仅约定] 申请签名挑战",
+        "operationId": "postAuthChallenge",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "nonce",
+                    "message",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "nonce": {
+                      "$ref": "#/components/schemas/Hex"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/auth/challenge not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/verify": {
+      "post": {
+        "tags": [
+          "仅约定 · 身份"
+        ],
+        "summary": "[仅约定] 验证签名",
+        "operationId": "postAuthVerify",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "nonce",
+                  "signature"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "nonce": {
+                    "$ref": "#/components/schemas/Hex"
+                  },
+                  "signature": {
+                    "$ref": "#/components/schemas/Hex"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Login"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/auth/verify not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent/run": {
+      "post": {
+        "tags": [
+          "仅约定 · 记忆"
+        ],
+        "summary": "[仅约定] 请求 Agent 回溯并记录操作",
+        "operationId": "postAgentRun",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "q"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "q": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "recall",
+                    "action"
+                  ],
+                  "properties": {
+                    "recall": {
+                      "$ref": "#/components/schemas/Recall"
+                    },
+                    "action": {
+                      "$ref": "#/components/schemas/Action"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/agent/run not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notes": {
+      "post": {
+        "tags": [
+          "仅约定 · 记忆"
+        ],
+        "summary": "[仅约定] 保存笔记",
+        "operationId": "postNotes",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "note"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "$ref": "#/components/schemas/NoteInput"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Memory"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/notes not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/snapshots": {
+      "post": {
+        "tags": [
+          "仅约定 · 记忆"
+        ],
+        "summary": "[仅约定] 准备快照交易",
+        "operationId": "postSnapshots",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prepared"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/snapshots not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/verify": {
+      "post": {
+        "tags": [
+          "仅约定 · 记忆"
+        ],
+        "summary": "[仅约定] 核验记忆内容",
+        "operationId": "postVerify",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "version"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  },
+                  "notes": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Note"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verification"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/verify not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rollback": {
+      "post": {
+        "tags": [
+          "仅约定 · 记忆"
+        ],
+        "summary": "[仅约定] 恢复历史工作副本",
+        "operationId": "postRollback",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "version"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Memory"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/rollback not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions": {
+      "post": {
+        "tags": [
+          "仅约定 · 审计"
+        ],
+        "summary": "[仅约定] 记录工具调用",
+        "operationId": "postActions",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "tool",
+                  "summary",
+                  "input",
+                  "output"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "tool": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "input": {},
+                  "output": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/actions not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/anchor": {
+      "post": {
+        "tags": [
+          "仅约定 · 审计"
+        ],
+        "summary": "[仅约定] 准备审计存证交易",
+        "operationId": "postActionsAnchor",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "id"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "$ref": "#/components/schemas/Hex"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prepared"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/actions/anchor not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/verify": {
+      "post": {
+        "tags": [
+          "仅约定 · 审计"
+        ],
+        "summary": "[仅约定] 核验审计摘要",
+        "operationId": "postActionsVerify",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "id"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "$ref": "#/components/schemas/Hex"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/actions/verify not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actions/receipt": {
+      "get": {
+        "tags": [
+          "仅约定 · 审计"
+        ],
+        "summary": "[仅约定] 导出操作回执",
+        "operationId": "getActionsReceipt",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "example": "0x1111111111111111111111111111111111111111"
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "personal"
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Hex"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolReceipt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route GET:/actions/receipt not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receipts/verify": {
+      "post": {
+        "tags": [
+          "仅约定 · 审计"
+        ],
+        "summary": "[仅约定] 核验外部回执",
+        "operationId": "postReceiptsVerify",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "receipt"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "$ref": "#/components/schemas/ToolReceipt"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/receipts/verify not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/backup": {
+      "post": {
+        "tags": [
+          "仅约定 · 迁移"
+        ],
+        "summary": "[仅约定] 导出加密备份",
+        "operationId": "postBackup",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "password"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/backup not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/import": {
+      "post": {
+        "tags": [
+          "仅约定 · 迁移"
+        ],
+        "summary": "[仅约定] 导入加密备份",
+        "operationId": "postImport",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "password",
+                  "backup"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  },
+                  "backup": {
+                    "$ref": "#/components/schemas/Backup"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Memory"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/import not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notes/export": {
+      "get": {
+        "tags": [
+          "仅约定 · 迁移"
+        ],
+        "summary": "[仅约定] 读取 Markdown 导出内容",
+        "operationId": "getNotesExport",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "example": "0x1111111111111111111111111111111111111111"
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "personal"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "index",
+                    "pages"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "string"
+                    },
+                    "pages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "markdown"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "markdown": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route GET:/notes/export not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/operation": {
+      "get": {
+        "tags": [
+          "仅约定 · 交易"
+        ],
+        "summary": "[仅约定] 恢复交易状态",
+        "operationId": "getOperation",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "example": "0x1111111111111111111111111111111111111111"
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "personal"
+          },
+          {
+            "name": "operationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Hex"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Prepared"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Confirmation"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route GET:/operation not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dev/send": {
+      "post": {
+        "tags": [
+          "仅约定 · 交易"
+        ],
+        "summary": "[仅约定] 仅限本地链的测试发送",
+        "operationId": "postDevSend",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "operationId"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "operationId": {
+                    "$ref": "#/components/schemas/Hex"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "txHash"
+                  ],
+                  "properties": {
+                    "txHash": {
+                      "$ref": "#/components/schemas/Hex"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/dev/send not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/confirm": {
+      "post": {
+        "tags": [
+          "仅约定 · 交易"
+        ],
+        "summary": "[仅约定] 确认交易",
+        "operationId": "postConfirm",
+        "description": "当前 mock 服务未实现，返回 HTTP 404。成功响应仅表示接口类型约定。",
+        "x-implementation": "contract-only",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "agentId",
+                  "operationId",
+                  "txHash"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "agentId": {
+                    "type": "string"
+                  },
+                  "operationId": {
+                    "$ref": "#/components/schemas/Hex"
+                  },
+                  "txHash": {
+                    "$ref": "#/components/schemas/Hex"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预留的成功类型，当前不可调用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Confirmation"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "模拟服务当前返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockNotFound"
+                },
+                "example": {
+                  "message": "Route POST:/confirm not found",
+                  "error": "Not Found",
+                  "statusCode": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Hex": {
+        "type": "string",
+        "pattern": "^0x[0-9a-fA-F]*$",
+        "description": "十六进制字符串，保留 0x 前缀。"
+      },
+      "Address": {
+        "type": "string",
+        "pattern": "^0x[0-9a-fA-F]{40}$",
+        "example": "0x1111111111111111111111111111111111111111"
+      },
+      "Scope": {
+        "type": "object",
+        "required": [
+          "owner",
+          "agentId"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "agentId": {
+            "type": "string"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "chainId",
+          "registry",
+          "mode",
+          "agentId",
+          "recall"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "integer"
+          },
+          "registry": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "local",
+              "me"
+            ]
+          },
+          "demoOwner": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "recall": {
+            "type": "string",
+            "enum": [
+              "text",
+              "model"
+            ]
+          }
+        }
+      },
+      "Identity": {
+        "type": "object",
+        "required": [
+          "address",
+          "meAddress",
+          "status"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "meAddress": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "linked",
+              "unlinked",
+              "unavailable"
+            ]
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "main",
+              "sub"
+            ]
+          }
+        }
+      },
+      "Note": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "tags",
+          "links",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NoteInput": {
+        "type": "object",
+        "required": [
+          "title",
+          "body"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProofStatus": {
+        "type": "string",
+        "enum": [
+          "current",
+          "historical",
+          "mismatch",
+          "unavailable"
+        ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "required": [
+          "version",
+          "root",
+          "parentRoot",
+          "txHash",
+          "createdAt",
+          "noteCount",
+          "restoredFrom",
+          "status"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "root": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "parentRoot": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "txHash": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "noteCount": {
+            "type": "integer"
+          },
+          "restoredFrom": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProofStatus"
+          }
+        }
+      },
+      "Action": {
+        "type": "object",
+        "required": [
+          "id",
+          "tool",
+          "summary",
+          "at",
+          "version",
+          "root",
+          "digest",
+          "txHash",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "root": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "reported"
+            ]
+          },
+          "digest": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "txHash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Hex"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "local",
+              "verified",
+              "mismatch",
+              "unavailable"
+            ]
+          }
+        }
+      },
+      "Memory": {
+        "type": "object",
+        "required": [
+          "owner",
+          "agentId",
+          "head",
+          "version",
+          "dirty",
+          "restoredFrom",
+          "notes",
+          "snapshots",
+          "actions"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "head": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "restoredFrom": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            }
+          },
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Snapshot"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            }
+          }
+        }
+      },
+      "Recall": {
+        "type": "object",
+        "required": [
+          "mode",
+          "hits"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "text",
+              "model"
+            ]
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "note",
+                "version",
+                "reason"
+              ],
+              "properties": {
+                "note": {
+                  "$ref": "#/components/schemas/Note"
+                },
+                "version": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ToolReceipt": {
+        "type": "object",
+        "required": [
+          "owner",
+          "agentId",
+          "id",
+          "tool",
+          "summary",
+          "at",
+          "version",
+          "root",
+          "source",
+          "digest",
+          "txHash",
+          "inputHash",
+          "outputHash",
+          "salt"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "root": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "reported"
+            ]
+          },
+          "digest": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "txHash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Hex"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inputHash": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "outputHash": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "salt": {
+            "$ref": "#/components/schemas/Hex"
+          }
+        }
+      },
+      "Backup": {
+        "type": "object",
+        "required": [
+          "format",
+          "kdf",
+          "cipher",
+          "ciphertext"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "memoanchor-personal-v1"
+            ]
+          },
+          "kdf": {
+            "type": "object",
+            "required": [
+              "name",
+              "n",
+              "r",
+              "p",
+              "salt"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "enum": [
+                  "scrypt"
+                ]
+              },
+              "n": {
+                "type": "integer",
+                "const": 32768
+              },
+              "r": {
+                "type": "integer",
+                "const": 8
+              },
+              "p": {
+                "type": "integer",
+                "const": 1
+              },
+              "salt": {
+                "type": "string"
+              }
+            }
+          },
+          "cipher": {
+            "type": "object",
+            "required": [
+              "name",
+              "tag",
+              "iv"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "enum": [
+                  "aes-256-gcm"
+                ]
+              },
+              "tag": {
+                "type": "string"
+              },
+              "iv": {
+                "type": "string"
+              }
+            }
+          },
+          "ciphertext": {
+            "type": "string"
+          }
+        }
+      },
+      "Login": {
+        "type": "object",
+        "required": [
+          "owner",
+          "agentId",
+          "token",
+          "expiresAt",
+          "identity"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "token": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/Identity"
+          }
+        }
+      },
+      "Tx": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "data",
+          "value"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "to": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "value": {
+            "type": "string",
+            "enum": [
+              "0x0"
+            ]
+          }
+        }
+      },
+      "Prepared": {
+        "type": "object",
+        "required": [
+          "chainId",
+          "registry",
+          "kind",
+          "operationId",
+          "version",
+          "root",
+          "tx"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "integer"
+          },
+          "registry": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "action"
+            ]
+          },
+          "operationId": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "root": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "digest": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "tx": {
+            "$ref": "#/components/schemas/Tx"
+          }
+        }
+      },
+      "Verification": {
+        "type": "object",
+        "required": [
+          "status",
+          "version",
+          "root",
+          "computedRoot",
+          "head"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ProofStatus"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "root": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "computedRoot": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "head": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Confirmation": {
+        "type": "object",
+        "required": [
+          "status",
+          "operationId",
+          "txHash"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirmed"
+            ]
+          },
+          "operationId": {
+            "$ref": "#/components/schemas/Hex"
+          },
+          "txHash": {
+            "$ref": "#/components/schemas/Hex"
+          }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "MockNotFound": {
+        "type": "object",
+        "required": [
+          "message",
+          "error",
+          "statusCode"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}
