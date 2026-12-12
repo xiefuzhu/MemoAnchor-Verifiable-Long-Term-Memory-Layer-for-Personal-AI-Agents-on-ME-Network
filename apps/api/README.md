@@ -11,6 +11,14 @@ The disposable mode starts a private loopback Anvil process, deploys the registr
 
 See [frontend handoff](../../fixtures/README.md) and [wire types](../../packages/schema/index.ts). The default browser origin is `http://localhost:5173` or `http://127.0.0.1:5173`. Override with `WEB_ORIGIN` if needed.
 
+## One-step meetings and notes
+
+See [the frontend guide and offline examples](../../docs/MEETING-NOTES.zh-CN.md) and the [browser client](../../packages/meeting-client/index.ts). With both models running on local Magpie, use `npm run dev:magpie` to start a disposable demo. On a persistent ME publisher set both model routes below and use `npm start`.
+
+`POST /meetings/jobs` accepts `{ owner, agentId, meeting, audience? }`. Poll `GET /meetings/jobs?jobId=…`. Success includes the reviewed `result` and `notes` with saved changes, pending items and open reminders. A failed review can resume from its proposal via `POST /meetings/jobs/retry`. This path sends the transcript and active note index to the configured models, with selected topic pages sent only to the reviewer. Use authorized inputs. Separate extract and review jobs do not maintain this notebook.
+
+Local notes are editable before signing. Use `GET /notes` for the live index, `GET /note` for Markdown and source history, `POST /notes` to save corrections and `POST /notes/undo` to reverse the latest edit. An explicit `POST /notes/anchor` or `includeNotes: true` on a preference revision prepares a batch for the existing signature and confirmation flow. Only signed versions enter the encrypted backup. `npm run notes:export -- meetings` exports a private plaintext copy to `.local`. Set `MEMO_OWNER` for a persistent publisher.
+
 ## Long meetings
 
 The publisher accepts `POST /extract/jobs` with the same `{ meeting, engine }` as `POST /extract`. The synchronous endpoint still returns an extraction directly. Jobs let a browser resume after a page reload or HTTP disconnect. A duplicate submission to the same publisher with the same model configuration and input reuses its job. Treat the job ID as local to that database.

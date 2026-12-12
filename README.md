@@ -4,6 +4,8 @@ A meeting agent for project leads who need to share a public update without expo
 
 The demo uses two fictional meetings. The organizer restores one missing rule, keeps a newer grouping preference and changes the public name from **Northstar** to **Autumn Release**. A contract on an EVM network checks the current version before accepting an approval. Meeting text stays off chain.
 
+[Cross-meeting notes and frontend quickstart](docs/MEETING-NOTES.zh-CN.md) · [Five synthetic meeting responses](fixtures/notes/meetings.json)
+
 ## Verify the meeting
 
 [Inspect the signed v3 approval on ME Hub testnet](https://beta-hub-26657.explorer-testnet.me/tx?hash=0x7BD296CB0A3B542EA62810E11127CAA69CEE2FCFA3AEAFF4761127910D737609) · [Compare the same call at two blocks](fixtures/review/me/README.md) · [Read the project brief](docs/SUBMISSION.md)
