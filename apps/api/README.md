@@ -27,6 +27,10 @@ In the persistent publisher, a restart leaves a running job as `EXTRACTION_INTER
 
 If a chat response contains malformed JSON, the publisher requests JSON mode once within the same time budget. No syntax repair is applied to the text. Multiple owners in an array are joined with ` & ` for compatibility. Unsupported alias suggestions produce `candidateIssues` instead of discarding the valid tasks and decisions.
 
+For an action with several sources, show all `sourceLineIds` in transcript order. A short acceptance may be the primary line even when a separate speaker introduced the task and a later line supplied its due date.
+
+Review the final `draft` including quotes. Explicit restrictions on revenue or collections also mask matching monetary amounts found in earlier sales or turnover statements, including repeats in edits. This is a textual filter. It cannot recognize every paraphrase, numeric conversion or business-specific secret. Keep `internal` and the extraction in the author's view.
+
 ## Use the deployed ME testnet registry
 
 In a fresh checkout, run `npm ci` once. The [signed meeting](../../fixtures/review/me/README.md) requires no wallet, model or local settings to verify. The testnet node must retain the recorded execution state.

@@ -6,8 +6,10 @@ import { sources } from './sources.ts'
 const privateNotice = /仅(?:供|限)?内部|内部(?:专用|保密|可见|流转)|(?:不[得要能可许]?|严禁|禁止|切勿|勿|不可)(?:出现在|写进|列入|放入|发给|向)?(?:任何|本次|给)?(?:对外|外发|外传|外泄|公开|披露)|(?:对外|外发)(?:稿|材料|摘要|纪要).{0,6}(?:不得|不能|不要|禁止)|\b(?:confidential|internal[ -]only|for internal use only|not for (?:publication|distribution|external)|(?:never|do not|don't|must not) (?:publish|disclose|share externally|include in (?:external|public)))\b/iu
 const phrases = (s: string) => s.split(/(?<=[。！？!?；;\n])|(?<=\.\s)/u)
 const tokens = /[a-z0-9][\w.+-]*@[\w.-]+\.[a-z]{2,}|(?=[\w./-]*\d)[a-z0-9]+(?:[-_./][a-z0-9]+)+|[a-z]{2,}\d[\w-]*|\d{5,}/giu
+const turnover = /回款|(?:交易|收款)?流水|营收|销售额|营业额|收入数据|\b(?:turnover|revenue|receipts|sales figures|gross sales)\b/iu
+const currency = /(?:[¥￥$€£]|\b(?:USD|CNY|RMB|EUR|GBP)\b)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:[千万亿]元?|元))?|\d[\d,]*(?:\.\d+)?\s*(?:[千万亿]元?|元|美元|人民币|USD|CNY|RMB|EUR|GBP)/giu
 function termsIn(text: string) {
-  const terms: string[] = text.match(tokens) ?? []
+  const terms = [...text.match(tokens) ?? [], ...text.match(currency) ?? []]
   for (const match of text.matchAll(/[“「"‘]([^”」"’\n]{2,120})[”」"’]/gu)) terms.push(match[1])
   return terms
 }
@@ -58,7 +60,17 @@ export function renameFor(rules: Rule[]) {
 
 export function disclosureFor(e: Extraction) {
   const restrictions = collectRestrictions(e.meeting, e.restrictions)
-  const terms = [...new Set(restrictions.flatMap(r => r.terms ?? []))].filter(t => aliasKey(t))
+  // A later instruction can restrict amounts in earlier evidence. Match the
+  // amount in its financial context, then suppress repeats even in edited text.
+  const restricted = restrictions.flatMap(r => r.terms ?? [])
+  if (restrictions.some(r => turnover.test(r.text))) {
+    for (const line of e.meeting.lines) {
+      for (const part of phrases(line.text)) {
+        if (turnover.test(part)) restricted.push(...part.match(currency) ?? [])
+      }
+    }
+  }
+  const terms = [...new Set(restricted)].filter(t => aliasKey(t))
   const secrets = terms.length ? new RegExp(terms.sort((a,b) => b.length-a.length).map(spelling).join('|'), 'giu') : null
   const snippets = [...new Set(restrictions.map(r => r.text))].sort((a,b) => b.length-a.length)
   const literal = snippets.length ? new RegExp(snippets.map(escape).join('|'), 'giu') : null

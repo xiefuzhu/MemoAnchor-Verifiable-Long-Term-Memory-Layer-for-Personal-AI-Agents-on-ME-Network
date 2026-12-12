@@ -11,7 +11,7 @@ import { hashOf } from '../src/hashing.ts'
 import { buildPreview, buildVersion } from '../src/memory.ts'
 import { completeSources } from '../src/sources.ts'
 import { extractMeeting, referencesMatch } from '../src/extract.ts'
-import { renameFor } from '../src/disclosure.ts'
+import { disclosureFor, renameFor } from '../src/disclosure.ts'
 
 const scope = { owner: zeroAddress, agentId: 'planning' }
 const lines = [
@@ -58,6 +58,20 @@ test('name mappings, source turns and private fragments survive independent memo
   assert.equal(second.rules.length,1)
   const third=buildVersion({...scope,parent:2,change:{kind:'restore',ruleId:'publicName',nameFrom:'白云',sourceVersion:1}},[first,second],null)
   assert.deepEqual(third.rules,first.rules)
+})
+test('a later disclosure instruction covers earlier financial quotes and pasted amounts', () => {
+  const e = sample()
+  e.meeting = { ...meeting, lines: [
+    { id:'a', speaker:'A', text:'上季度交易流水为 76.5 万元。仍需核对退款。' },
+    { id:'b', speaker:'B', text:'活动预算为 12 万元。' }
+  ] }
+  const draft = {body:'核对 76.5万元，活动预算 12 万元。',citations:[{ lineId:'a', quote:'' }]}
+  assert.match(disclosureFor(e).apply(draft).body,/76\.5/)
+  e.meeting.lines.push({id:'c',speaker:'A',text:'对外摘要不要列出回款数据。'})
+  const safe = disclosureFor(e).apply(draft)
+  assert.doesNotMatch(JSON.stringify(safe),/76\.5/)
+  assert.match(safe.citations[0].quote,/仍需核对退款/)
+  assert.match(safe.body,/12 万元/)
 })
 test('aliases are literal and simultaneous, respecting words, addresses and longer products', () => {
   const rename=renameFor([['Oak','Pine'],['Pine','Ash'],['Oak+','Pear']].map(([from,to]) =>
@@ -127,4 +141,9 @@ test('malformed quotes get one JSON-mode retry and an unsupported alias stays ou
   assert.equal(e.actions[0].lineId, 'u3')
   assert.equal(e.actions[1].owner, 'Mo & Wei')
   assert.deepEqual(e.actions[0].sourceLineIds, ['u2','u3','u5'])
+  const deadlineOnly = { ...meeting, lines: lines.map(l => l.id==='u5' ? {...l, text:'周五前。'} : l) }
+  const sameTask = { actions:[{...e.actions[0],lineId:'u5'}], decisions:[], candidates:[] }
+  completeSources(sameTask, deadlineOnly)
+  assert.equal(sameTask.actions[0].lineId, 'u3')
+  assert.deepEqual(sameTask.actions[0].sourceLineIds, ['u2','u3','u5'])
 })

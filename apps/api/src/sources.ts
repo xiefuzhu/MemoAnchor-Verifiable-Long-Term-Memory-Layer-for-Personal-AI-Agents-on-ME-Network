@@ -15,7 +15,10 @@ export function completeSources(data: Findings, meeting: Meeting) {
   const order = new Map(lines.map((line, i) => [line.id, i]))
   for (const row of [...data.decisions, ...data.actions]) {
     const ids = new Set([row.lineId, ...row.sourceLineIds ?? []])
-    if ('owner' in row && row.owner && lines[order.get(row.lineId)!].speaker !== row.owner) {
+    const primary = lines[order.get(row.lineId)!]
+    const onlyTime = 'due' in row && typeof row.due === 'string' &&
+      primary.text.trim().replace(/[。.!！]+$/u, '') === row.due.trim()
+    if ('owner' in row && row.owner && (primary.speaker !== row.owner || onlyTime)) {
       const volunteer = lines.filter(l => ids.has(l.id) && l.speaker === row.owner &&
         (acceptance.test(l.text) || /^(?:我(?:来|负责|将|会)|I(?: will|'ll)\b)/iu.test(l.text)))
       if (volunteer.length === 1) row.lineId = volunteer[0].id
