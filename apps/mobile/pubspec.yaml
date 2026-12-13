@@ -1,0 +1,32 @@
+name: memo_anchor
+description: "MemoAnchor 个人 AI Agent 可验证长期记忆客户端（桌面端 Fluent UI / 安卓端 Material You）"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.0
+  dio: ^5.11.1
+  fluent_ui: ^4.18.1
+  dynamic_color: ^2.1.0
+  flutter_secure_storage: ^11.2.0
+  shared_preferences: ^2.5.6
+  path_provider: ^2.1.6
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
