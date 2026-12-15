@@ -30,6 +30,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
   bool _tagsTouched = false;
   bool _linksTouched = false;
   bool _dirty = false;
+  bool _saving = false;
   String? _titleError;
   String? _bodyError;
 
@@ -51,6 +52,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
   }
 
   void _addTag() {
+    if (_saving) return;
     final raw = _tagInputController.text.trim();
     if (raw.isEmpty) return;
     final err = InputValidator.validateTagOrLink(raw, label: '标签');
@@ -70,6 +72,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
   }
 
   Future<bool> _confirmLeaveIfDirty() async {
+    if (_saving) return false;
     if (!_dirty) return true;
     final ui = ref.read(uiFamilyProvider);
     return showAppConfirmDialog(
@@ -84,6 +87,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
   }
 
   Future<void> _submit() async {
+    if (_saving || ref.read(memoryControllerProvider).isSaving) return;
     final titleErr = InputValidator.validateTitle(_titleController.text);
     final bodyErr = InputValidator.validateBody(_bodyController.text);
     setState(() {
@@ -98,12 +102,22 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
       id: widget.existing?.id,
       title: _titleController.text.trim(),
       body: _bodyController.text.trim(),
-      tags: widget.existing == null || _tagsTouched ? _tags : null,
-      links: widget.existing == null || _linksTouched ? _links : null,
+      tags: widget.existing == null || _tagsTouched
+          ? List<String>.unmodifiable(_tags)
+          : null,
+      links: widget.existing == null || _linksTouched
+          ? List<String>.unmodifiable(_links)
+          : null,
     );
 
-    final updated = await ref.read(memoryControllerProvider.notifier).saveNote(input);
-    if (!mounted || updated == null) return;
+    setState(() => _saving = true);
+    FocusScope.of(context).unfocus();
+    try {
+      final updated = await ref.read(memoryControllerProvider.notifier).saveNote(input);
+      if (!mounted || updated == null) return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
     final ui = ref.read(uiFamilyProvider);
     setState(() => _dirty = false);
     showAppToast(
@@ -125,7 +139,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
         .toList(growable: false);
 
     return PopScope(
-      canPop: !_dirty,
+      canPop: !_dirty && !_saving,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final leave = await _confirmLeaveIfDirty();
@@ -164,6 +178,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                 children: <Widget>[
                   AppTextField(
                     controller: _titleController,
+                    enabled: !_saving,
                     label: '标题（必填，1~120 字符）',
                     placeholder: '例如：出行偏好',
                     errorText: _titleError,
@@ -172,6 +187,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                   const SizedBox(height: 12),
                   AppTextField(
                     controller: _bodyController,
+                    enabled: !_saving,
                     label: '正文（必填，1~32000 字符）',
                     placeholder: '输入长期记忆内容…',
                     minLines: 5,
@@ -185,6 +201,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                       Expanded(
                         child: AppTextField(
                           controller: _tagInputController,
+                          enabled: !_saving,
                           label: '标签',
                           placeholder: '输入标签后点击添加',
                           onSubmitted: (_) => _addTag(),
@@ -196,7 +213,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                         child: AppSecondaryButton(
                           label: '添加',
                           icon: AppIcons.add(ui),
-                          onPressed: _addTag,
+                          onPressed: _saving ? null : _addTag,
                         ),
                       ),
                     ],
@@ -210,7 +227,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                         ..._tags.map(
                           (tag) => AppChip(
                             label: '#$tag',
-                            onDeleted: () => setState(() {
+                            onDeleted: _saving ? null : () => setState(() {
                               _tags.remove(tag);
                               _tagsTouched = true;
                               _dirty = true;
@@ -219,7 +236,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                         ),
                         AppSecondaryButton(
                           label: '清空全部标签',
-                          onPressed: () => setState(() {
+                          onPressed: _saving ? null : () => setState(() {
                             _tags.clear();
                             _tagsTouched = true;
                             _dirty = true;
@@ -260,7 +277,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                         return AppChip(
                           label: '${n.title} (${n.id})',
                           selected: selected,
-                          onTap: () => setState(() {
+                          onTap: _saving ? null : () => setState(() {
                             if (selected) {
                               _links.remove(n.id);
                             } else {
@@ -278,13 +295,13 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                       AppPrimaryButton(
                         label: '保存到工作副本',
                         icon: AppIcons.verify(ui),
-                        loading: memState.isSaving,
+                        loading: _saving || memState.isSaving,
                         onPressed: _submit,
                       ),
                       const SizedBox(width: 10),
                       AppSecondaryButton(
                         label: '取消',
-                        onPressed: () async {
+                        onPressed: _saving ? null : () async {
                           final leave = await _confirmLeaveIfDirty();
                           if (leave && context.mounted) {
                             context.pop();

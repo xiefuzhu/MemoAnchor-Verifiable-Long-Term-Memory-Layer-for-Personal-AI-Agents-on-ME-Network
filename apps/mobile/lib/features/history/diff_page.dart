@@ -35,6 +35,7 @@ class _DiffPageState extends ConsumerState<DiffPage> {
   bool _loading = true;
   ApiFailure? _error;
   MemoryDiffModel? _diff;
+  int _requestId = 0;
 
   @override
   void initState() {
@@ -50,9 +51,11 @@ class _DiffPageState extends ConsumerState<DiffPage> {
     final key = session.workspaceKey;
     if (scope == null || key == null) return;
 
+    final requestId = ++_requestId;
     setState(() {
       _loading = true;
       _error = null;
+      _diff = null;
     });
     try {
       final res = await ref.read(memoryRepositoryProvider).diff(
@@ -61,13 +64,13 @@ class _DiffPageState extends ConsumerState<DiffPage> {
             from: _from,
             to: _to,
           );
-      if (!mounted) return;
+      if (!mounted || requestId != _requestId) return;
       setState(() {
         _diff = res;
         _loading = false;
       });
     } on ApiFailure catch (e) {
-      if (!mounted || e.isCancelled) return;
+      if (!mounted || requestId != _requestId || e.isCancelled) return;
       setState(() {
         _error = e;
         _loading = false;

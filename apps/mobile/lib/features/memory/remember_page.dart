@@ -26,6 +26,14 @@ class _RememberPageState extends ConsumerState<RememberPage> {
   final TextEditingController _textController = TextEditingController();
   String? _inputError;
   RememberedResult? _result;
+  int _inputRevision = 0;
+  bool _submitting = false;
+  bool _refreshing = false;
+  bool _postFailed = false;
+
+  bool _refreshPending(WorkspaceMemoryState state) =>
+      _result is RememberedSaved &&
+      (_refreshing || state.isLoading || state.error != null);
 
   @override
   void dispose() {
@@ -33,17 +41,53 @@ class _RememberPageState extends ConsumerState<RememberPage> {
     super.dispose();
   }
 
+  void _inputChanged(String _) {
+    setState(() {
+      _inputRevision++;
+      _postFailed = false;
+      _inputError = null;
+      _result = null;
+    });
+  }
+
   Future<void> _submit() async {
-    final err = InputValidator.validateRememberText(_textController.text);
-    setState(() => _inputError = err);
+    final state = ref.read(memoryControllerProvider);
+    if (_submitting || _refreshing || state.isSaving || _refreshPending(state)) {
+      return;
+    }
+    final text = _textController.text;
+    final revision = _inputRevision;
+    final err = InputValidator.validateRememberText(text);
+    setState(() {
+      _result = null;
+      _postFailed = false;
+      _inputError = err;
+      _submitting = err == null;
+    });
     if (err != null) return;
 
-    // 保留提交原文（不 trim）
-    final res = await ref
-        .read(memoryControllerProvider.notifier)
-        .remember(_textController.text);
-    if (!mounted || res == null) return;
-    setState(() => _result = res);
+    try {
+      final result = await ref
+          .read(memoryControllerProvider.notifier)
+          .remember(text);
+      if (!mounted || revision != _inputRevision) return;
+      setState(() {
+        _result = result;
+        _postFailed = result == null;
+      });
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _retryRefresh() async {
+    if (_refreshing || _result is! RememberedSaved) return;
+    setState(() => _refreshing = true);
+    try {
+      await ref.read(memoryControllerProvider.notifier).loadWorkspace();
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
   @override
@@ -52,6 +96,8 @@ class _RememberPageState extends ConsumerState<RememberPage> {
     final session = ref.watch(sessionControllerProvider);
     final policy = session.policy;
     final memState = ref.watch(memoryControllerProvider);
+    final pending = _refreshPending(memState);
+    final refreshing = _refreshing || memState.isLoading;
 
     if (policy == null || !policy.canRememberWithModel) {
       return AppPageScaffold(
@@ -96,6 +142,7 @@ class _RememberPageState extends ConsumerState<RememberPage> {
                   minLines: 4,
                   maxLines: 8,
                   errorText: _inputError,
+                  onChanged: _inputChanged,
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -105,8 +152,8 @@ class _RememberPageState extends ConsumerState<RememberPage> {
                     AppPrimaryButton(
                       label: '提取并写入草稿',
                       icon: AppIcons.spark(ui),
-                      loading: memState.isSaving,
-                      onPressed: _submit,
+                      loading: _submitting || memState.isSaving,
+                      onPressed: pending || _refreshing ? null : _submit,
                     ),
                     AppSecondaryButton(
                       label: '改用手工新建',
@@ -118,7 +165,7 @@ class _RememberPageState extends ConsumerState<RememberPage> {
               ],
             ),
           ),
-          if (memState.error != null) ...<Widget>[
+          if (_postFailed && memState.error != null) ...<Widget>[
             const SizedBox(height: 14),
             ErrorPanel(
               failure: memState.error!,
@@ -141,11 +188,25 @@ class _RememberPageState extends ConsumerState<RememberPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    AppBanner(
-                      title: '已写入本地草稿（共 ${changes.length} 项变更）',
-                      content: '提取有误时可前往记忆库手工修正。若要存证，请先确认对应根的快照，再锚定本次操作回执。',
-                      severity: AppBannerSeverity.success,
-                    ),
+                    if (pending)
+                      AppBanner(
+                        title: refreshing
+                            ? '已写入本地草稿，正在刷新工作区'
+                            : '已写入本地草稿，但工作区刷新失败',
+                        content: '回执已保留，无需重复写入。刷新成功后可确认快照并签名。',
+                        severity: AppBannerSeverity.warning,
+                        action: AppPrimaryButton(
+                          label: '重试刷新',
+                          loading: refreshing,
+                          onPressed: refreshing ? null : _retryRefresh,
+                        ),
+                      )
+                    else
+                      AppBanner(
+                        title: '已写入本地草稿（共 ${changes.length} 项变更）',
+                        content: '提取有误时可前往记忆库手工修正。若要存证，请先确认对应根的快照，再锚定本次操作回执。',
+                        severity: AppBannerSeverity.success,
+                      ),
                     const SizedBox(height: 12),
                     AppCard(
                       child: Column(
@@ -164,21 +225,29 @@ class _RememberPageState extends ConsumerState<RememberPage> {
                             spacing: 8,
                             runSpacing: 8,
                             children: <Widget>[
-                              AppPrimaryButton(
-                                label: '确认快照并签名',
-                                icon: AppIcons.sign(ui),
-                                onPressed: () {
-                                  ref
-                                      .read(transactionControllerProvider.notifier)
-                                      .prepareSnapshot();
-                                  context.push('/transaction');
-                                },
-                              ),
-                              AppSecondaryButton(
-                                label: '查看版本对比',
-                                icon: AppIcons.diff(ui),
-                                onPressed: () => context.push('/diff'),
-                              ),
+                              if (!pending) ...<Widget>[
+                                AppPrimaryButton(
+                                  label: '确认快照并签名',
+                                  icon: AppIcons.sign(ui),
+                                  onPressed: () {
+                                    final state = ref.read(memoryControllerProvider);
+                                    if (_result is! RememberedSaved ||
+                                        _submitting ||
+                                        _refreshPending(state)) {
+                                      return;
+                                    }
+                                    ref
+                                        .read(transactionControllerProvider.notifier)
+                                        .prepareSnapshot();
+                                    context.push('/transaction');
+                                  },
+                                ),
+                                AppSecondaryButton(
+                                  label: '查看版本对比',
+                                  icon: AppIcons.diff(ui),
+                                  onPressed: () => context.push('/diff'),
+                                ),
+                              ],
                               AppSecondaryButton(
                                 label: '查看回执详情',
                                 icon: AppIcons.audit(ui),

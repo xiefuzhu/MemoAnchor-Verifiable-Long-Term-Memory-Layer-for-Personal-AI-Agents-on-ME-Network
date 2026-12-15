@@ -37,11 +37,9 @@ class _RecallPageState extends ConsumerState<RecallPage> {
   ActionModel? _recordedAction;
   int _searchSeq = 0;
 
-  // 单条核验结果缓存（按 noteId 索引）
-  final Map<String, VerificationModel> _hitVerifications =
-      <String, VerificationModel>{};
-  final Map<String, VerificationModel> _tamperedVerifications =
-      <String, VerificationModel>{};
+  // 每次搜索生成独立的命中对象，原件与篡改副本各自只接受最新请求。
+  final _verifications = <(RecallHitModel, bool), VerificationModel>{};
+  final _requests = <(RecallHitModel, bool), Object>{};
 
   @override
   void dispose() {
@@ -64,8 +62,9 @@ class _RecallPageState extends ConsumerState<RecallPage> {
       _loading = true;
       _failure = null;
       _recordedAction = null;
-      _hitVerifications.clear();
-      _tamperedVerifications.clear();
+      _recall = null;
+      _requests.clear();
+      _verifications.clear();
     });
 
     try {
@@ -109,6 +108,7 @@ class _RecallPageState extends ConsumerState<RecallPage> {
   }
 
   Future<void> _verifySingleHit(RecallHitModel hit, {bool tamper = false}) async {
+    if (_loading || _recall?.hits.contains(hit) != true) return;
     final proof = hit.proof;
     final version = hit.version;
     if (proof == null || version == null) return;
@@ -118,6 +118,9 @@ class _RecallPageState extends ConsumerState<RecallPage> {
     final key = session.workspaceKey;
     if (scope == null || key == null) return;
 
+    final slot = (hit, tamper);
+    final request = Object();
+    _requests[slot] = request;
     final targetNote = tamper
         ? hit.note.tamperedCopyWith(body: '${hit.note.body} ')
         : hit.note;
@@ -130,16 +133,10 @@ class _RecallPageState extends ConsumerState<RecallPage> {
             notes: <NoteModel>[targetNote],
             proof: proof,
           );
-      if (!mounted) return;
-      setState(() {
-        if (tamper) {
-          _tamperedVerifications[hit.note.id] = res;
-        } else {
-          _hitVerifications[hit.note.id] = res;
-        }
-      });
+      if (!mounted || _requests[slot] != request) return;
+      setState(() => _verifications[slot] = res);
     } on ApiFailure catch (e) {
-      if (!mounted) return;
+      if (!mounted || _requests[slot] != request || e.isCancelled) return;
       final ui = ref.read(uiFamilyProvider);
       showAppToast(context, ui, e.userMessage, severity: AppBannerSeverity.error);
     }
@@ -169,9 +166,33 @@ class _RecallPageState extends ConsumerState<RecallPage> {
     final ui = ref.watch(uiFamilyProvider);
     final session = ref.watch(sessionControllerProvider);
     final policy = session.policy;
-    final memory = ref.watch(memoryControllerProvider).memory;
+    final workspace = ref.watch(memoryControllerProvider);
+    final memory = workspace.memory;
     final snapshots = memory?.snapshots ?? const <SnapshotModel>[];
     final canRecord = policy != null && policy.canEdit && !policy.isMock;
+    final recorded = _recordedAction;
+    final action = recorded == null || memory == null
+        ? recorded
+        : memory.actions.firstWhere(
+            (item) => item.id == recorded.id,
+            orElse: () => recorded,
+          );
+    final hasSignedSnapshot = action != null &&
+        action.version > 0 &&
+        action.root.trim().isNotEmpty &&
+        snapshots.any((s) =>
+            s.version == action.version &&
+            s.root.toLowerCase() == action.root.toLowerCase() &&
+            s.txHash.trim().isNotEmpty &&
+            (s.status == 'current' || s.status == 'historical'));
+    final canAnchor = hasSignedSnapshot &&
+        !workspace.isLoading &&
+        workspace.error == null &&
+        action.txHash == null &&
+        action.status == 'local' &&
+        policy != null &&
+        policy.canSignSnapshots &&
+        policy.canRunChainDependentAction(memory?.head);
 
     return AppPageScaffold(
       title: '语义回忆与单条证明',
@@ -241,32 +262,43 @@ class _RecallPageState extends ConsumerState<RecallPage> {
             ErrorPanel(failure: _failure!, onRetry: _execute),
           ],
 
-          if (_recordedAction != null) ...<Widget>[
+          if (action != null) ...<Widget>[
             const SizedBox(height: 14),
             AppBanner(
-              title: '已生成操作回执（${_recordedAction!.tool}）',
-              content: '当前状态为仅本机记录（local），可前往锚定上链并在审计页复验。',
+              title: '已生成操作回执（${action.tool}）',
+              content: !hasSignedSnapshot
+                  ? '尚无版本和根均匹配的已签名快照，请先查看回执详情。'
+                  : canAnchor
+                      ? '当前状态为仅本机记录（local），可前往锚定上链并在审计页复验。'
+                      : '可在审计页查看回执状态。',
               severity: AppBannerSeverity.success,
               action: Wrap(
                 spacing: 8,
                 children: <Widget>[
-                  AppPrimaryButton(
-                    label: '锚定此回执',
-                    icon: AppIcons.sign(ui),
-                    onPressed: () {
-                      ref
-                          .read(transactionControllerProvider.notifier)
-                          .prepareActionAnchor(
-                            actionId: _recordedAction!.id,
-                            expectedDigest: _recordedAction!.digest,
-                          );
-                      context.push('/transaction');
-                    },
-                  ),
+                  if (canAnchor)
+                    AppPrimaryButton(
+                      label: '锚定此回执',
+                      icon: AppIcons.sign(ui),
+                      onPressed: () {
+                        // 工作区可能已刷新，但旧按钮尚未随下一帧移除。
+                        if (!mounted ||
+                            _recordedAction != recorded ||
+                            ref.read(memoryControllerProvider) != workspace ||
+                            ref.read(sessionControllerProvider).policy != policy) {
+                          return;
+                        }
+                        ref
+                            .read(transactionControllerProvider.notifier)
+                            .prepareActionAnchor(
+                              actionId: action.id,
+                              expectedDigest: action.digest,
+                            );
+                        context.push('/transaction');
+                      },
+                    ),
                   AppSecondaryButton(
                     label: '查看回执详情',
-                    onPressed: () =>
-                        context.push('/audit/${_recordedAction!.id}'),
+                    onPressed: () => context.push('/audit/${action.id}'),
                   ),
                 ],
               ),
@@ -303,8 +335,8 @@ class _RecallPageState extends ConsumerState<RecallPage> {
               )
             else
               ..._recall!.hits.map((hit) {
-                final verResult = _hitVerifications[hit.note.id];
-                final tamperResult = _tamperedVerifications[hit.note.id];
+                final verResult = _verifications[(hit, false)];
+                final tamperResult = _verifications[(hit, true)];
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: AppCard(
