@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/network/api_failure.dart';
 import '../../core/providers.dart';
 import '../../data/models/common_models.dart';
@@ -81,17 +82,21 @@ class _DiffPageState extends ConsumerState<DiffPage> {
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final memory = ref.watch(memoryControllerProvider).memory;
     final snapshots = memory?.snapshots ?? const <SnapshotModel>[];
 
     return AppPageScaffold(
-      title: '版本差异对比',
-      subtitle: '对比两端版本或当前草稿（差异本身不代表可信状态，可信状态单独读取）',
+      title: l.tr('Version Diff', '版本差异对比'),
+      subtitle: l.tr(
+        'Compare two versions or current draft (trust status is verified separately)',
+        '对比两端版本或当前草稿（差异本身不代表可信状态，可信状态单独读取）',
+      ),
       showBack: true,
       actions: <Widget>[
         AppIconButton(
           icon: AppIcons.refresh(ui),
-          tooltip: '重新对比',
+          tooltip: l.tr('Refresh diff', '重新对比'),
           onPressed: _load,
         ),
       ],
@@ -106,7 +111,7 @@ class _DiffPageState extends ConsumerState<DiffPage> {
                   children: <Widget>[
                     Expanded(
                       child: AppDropdown<int?>(
-                        label: '起始 (from)',
+                        label: l.tr('From (from)', '起始 (from)'),
                         value: _from,
                         items: <int?>[
                           null,
@@ -114,8 +119,8 @@ class _DiffPageState extends ConsumerState<DiffPage> {
                           ...snapshots.map((s) => s.version),
                         ],
                         labelBuilder: (v) {
-                          if (v == null) return '自动';
-                          if (v == 0) return '空集 (v0)';
+                          if (v == null) return l.tr('Auto', '自动');
+                          if (v == 0) return l.tr('Empty (v0)', '空集 (v0)');
                           return 'v$v';
                         },
                         onChanged: (v) {
@@ -127,14 +132,16 @@ class _DiffPageState extends ConsumerState<DiffPage> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: AppDropdown<int?>(
-                        label: '终点 (to)',
+                        label: l.tr('To (to)', '终点 (to)'),
                         value: _to,
                         items: <int?>[
                           null,
                           ...snapshots.map((s) => s.version),
                         ],
                         labelBuilder: (v) => v == null
-                            ? (memory?.dirty == true ? '当前草稿' : '自动')
+                            ? (memory?.dirty == true
+                                ? l.tr('Current Draft', '当前草稿')
+                                : l.tr('Auto', '自动'))
                             : 'v$v',
                         onChanged: (v) {
                           setState(() => _to = v);
@@ -150,15 +157,26 @@ class _DiffPageState extends ConsumerState<DiffPage> {
           const SizedBox(height: 14),
           if (_error != null) ErrorPanel(failure: _error!, onRetry: _load),
           if (_loading)
-            const AppProgress(label: '正在计算版本差异…')
+            AppProgress(label: l.tr('Computing version diff…', '正在计算版本差异…'))
           else if (_diff != null) ...<Widget>[
-            _RevisionCard(title: '起始版本 (from)', rev: _diff!.from),
+            _RevisionCard(
+              locale: l,
+              title: l.tr('From Version (from)', '起始版本 (from)'),
+              rev: _diff!.from,
+            ),
             const SizedBox(height: 10),
-            _RevisionCard(title: '目标版本 (to)', rev: _diff!.to),
+            _RevisionCard(
+              locale: l,
+              title: l.tr('Target Version (to)', '目标版本 (to)'),
+              rev: _diff!.to,
+            ),
             const SizedBox(height: 16),
             DiffView(
               changes: _diff!.changes,
-              emptyHint: '两端笔记内容完全一致（0 项变化），请注意两端版本号与版本根仍各自独立。',
+              emptyHint: l.tr(
+                'Identical note content (0 changes). Note that version numbers and roots remain distinct.',
+                '两端笔记内容完全一致（0 项变化），请注意两端版本号与版本根仍各自独立。',
+              ),
             ),
           ],
         ],
@@ -168,17 +186,22 @@ class _DiffPageState extends ConsumerState<DiffPage> {
 }
 
 class _RevisionCard extends StatelessWidget {
-  const _RevisionCard({required this.title, required this.rev});
+  const _RevisionCard({
+    required this.locale,
+    required this.title,
+    required this.rev,
+  });
 
+  final AppLocale locale;
   final String title;
   final RevisionModel rev;
 
   @override
   Widget build(BuildContext context) {
     final versionLabel = rev.version == null
-        ? '未存证草稿'
+        ? locale.tr('Unsigned Draft', '未存证草稿')
         : rev.version == 0
-            ? '空集 (v0)'
+            ? locale.tr('Empty (v0)', '空集 (v0)')
             : 'v${rev.version}';
 
     return AppCard(
@@ -191,19 +214,30 @@ class _RevisionCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               Text(
-                '$title：$versionLabel',
+                locale.tr('$title: $versionLabel', '$title：$versionLabel'),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               StatusBadge(status: rev.status),
               if (rev.restoredFrom != null)
-                AppChip(label: '恢复自 v${rev.restoredFrom}'),
+                AppChip(
+                  label: locale.tr(
+                    'Restored from v${rev.restoredFrom}',
+                    '恢复自 v${rev.restoredFrom}',
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 6),
           if (rev.root != null && rev.root!.isNotEmpty)
-            HashView(label: '根 (Root)', value: rev.root!, expandFull: true)
+            HashView(label: locale.tr('Root', '根 (Root)'), value: rev.root!, expandFull: true)
           else
-            const Text('根：暂无（草稿尚未整理候选根或为空集）', style: TextStyle(fontSize: 12)),
+            Text(
+              locale.tr(
+                'Root: None (draft has no candidate root yet or set is empty)',
+                '根：暂无（草稿尚未整理候选根或为空集）',
+              ),
+              style: const TextStyle(fontSize: 12),
+            ),
         ],
       ),
     );

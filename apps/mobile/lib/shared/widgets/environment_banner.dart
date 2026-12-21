@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/providers.dart';
 import '../ui/adaptive_icons.dart';
 import '../ui/adaptive_widgets.dart';
@@ -15,6 +16,7 @@ class EnvironmentBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final session = ref.watch(sessionControllerProvider);
     final policy = session.policy;
     final health = session.health;
@@ -45,7 +47,10 @@ class EnvironmentBanner extends ConsumerWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '${policy.environmentLabel} · 链 #${health.chainId} · 检索:${health.recall == 'model' ? '模型' : '文本'}',
+              l.tr(
+                '${policy.environmentLabel} · Chain #${health.chainId} · Recall: ${health.recall == 'model' ? 'Model' : 'Text'}',
+                '${policy.environmentLabel} · 链 #${health.chainId} · 检索:${health.recall == 'model' ? '模型' : '文本'}',
+              ),
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -60,7 +65,7 @@ class EnvironmentBanner extends ConsumerWidget {
             GestureDetector(
               onTap: onTapSwitch,
               child: Text(
-                '切换服务',
+                l.tr('Switch Server', '切换服务'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

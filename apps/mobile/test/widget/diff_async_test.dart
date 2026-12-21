@@ -73,6 +73,7 @@ Future<_Repository> _open(WidgetTester tester) async {
     ProviderScope(
       overrides: [
         uiFamilyProvider.overrideWithValue(AppUiFamily.materialYou),
+        prefsStoreProvider.overrideWithValue(MemoryPrefsStore()),
         sessionControllerProvider.overrideWith(_Session.new),
         memoryRepositoryProvider.overrideWithValue(repository),
       ],
@@ -97,7 +98,7 @@ void main() {
       expect(repo.requests, hasLength(2));
       repo.requests[1].complete(_diff(2));
       await tester.pumpAndSettle();
-      expect(find.text('目标版本 (to)：v2'), findsOneWidget);
+      expect(find.text('Target Version (to): v2'), findsOneWidget);
 
       if (lateFailure) {
         repo.requests[0].completeError(_failure);
@@ -105,7 +106,7 @@ void main() {
         repo.requests[0].complete(_diff(1));
       }
       await tester.pumpAndSettle();
-      expect(find.text('目标版本 (to)：v2'), findsOneWidget);
+      expect(find.text('Target Version (to): v2'), findsOneWidget);
       expect(find.byType(ErrorPanel), findsNothing);
     });
   }
@@ -123,12 +124,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ErrorPanel), findsOneWidget);
     expect(find.byType(DiffView), findsNothing);
-    expect(find.text('目标版本 (to)：v1'), findsNothing);
+    expect(find.text('Target Version (to): v1'), findsNothing);
 
     repo.requests[1].complete(_diff(2));
     await tester.pumpAndSettle();
     expect(find.byType(ErrorPanel), findsOneWidget);
     expect(find.byType(DiffView), findsNothing);
-    expect(find.text('目标版本 (to)：v2'), findsNothing);
+    expect(find.text('Target Version (to): v2'), findsNothing);
   });
 }

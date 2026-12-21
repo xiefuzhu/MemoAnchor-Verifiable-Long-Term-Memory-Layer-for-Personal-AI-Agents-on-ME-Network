@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../data/models/proof_models.dart';
 import '../ui/adaptive_widgets.dart';
 import 'hash_view.dart';
@@ -11,18 +12,19 @@ class DiffView extends ConsumerWidget {
   const DiffView({
     super.key,
     required this.changes,
-    this.emptyHint = '两端笔记内容无差异。',
+    this.emptyHint,
   });
 
   final List<NoteChangeModel> changes;
-  final String emptyHint;
+  final String? emptyHint;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     if (changes.isEmpty) {
       return AppBanner(
-        title: emptyHint,
+        title: emptyHint ?? l.tr('No differences between the two revisions.', '两端笔记内容无差异。'),
         severity: AppBannerSeverity.info,
       );
     }
@@ -36,7 +38,7 @@ class DiffView extends ConsumerWidget {
       children: <Widget>[
         if (added.isNotEmpty) ...<Widget>[
           _SectionTitle(
-            title: '新增（${added.length}）',
+            title: l.tr('Added (${added.length})', '新增（${added.length}）'),
             color: AppColors.success(context, ui),
           ),
           const SizedBox(height: 8),
@@ -47,7 +49,7 @@ class DiffView extends ConsumerWidget {
         ],
         if (updated.isNotEmpty) ...<Widget>[
           _SectionTitle(
-            title: '修改（${updated.length}）',
+            title: l.tr('Updated (${updated.length})', '修改（${updated.length}）'),
             color: AppColors.warning(context, ui),
           ),
           const SizedBox(height: 8),
@@ -58,7 +60,7 @@ class DiffView extends ConsumerWidget {
         ],
         if (removed.isNotEmpty) ...<Widget>[
           _SectionTitle(
-            title: '移除（${removed.length}）',
+            title: l.tr('Removed (${removed.length})', '移除（${removed.length}）'),
             color: AppColors.danger(context, ui),
           ),
           const SizedBox(height: 8),
@@ -106,6 +108,7 @@ class _ChangeCardState extends ConsumerState<_ChangeCard> {
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final change = widget.change;
     final title = change.after?.title ?? change.before?.title ?? change.id;
 
@@ -122,14 +125,19 @@ class _ChangeCardState extends ConsumerState<_ChangeCard> {
                 ),
               ),
               AppSecondaryButton(
-                label: _expanded ? '收起字段' : '展开字段',
+                label: _expanded
+                    ? l.tr('Hide Fields', '收起字段')
+                    : l.tr('Show Fields', '展开字段'),
                 onPressed: () => setState(() => _expanded = !_expanded),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            'ID: ${change.id} · 变化字段: ${change.fields.isEmpty ? '整条' : change.fields.join(', ')}',
+            l.tr(
+              'ID: ${change.id} · Changed fields: ${change.fields.isEmpty ? 'Full note' : change.fields.join(', ')}',
+              'ID: ${change.id} · 变化字段: ${change.fields.isEmpty ? '整条' : change.fields.join(', ')}',
+            ),
             style: TextStyle(
               fontSize: 12,
               color: AppColors.textSecondary(context, ui),
@@ -139,7 +147,7 @@ class _ChangeCardState extends ConsumerState<_ChangeCard> {
             const AppDivider(height: 16),
             if (change.before != null) ...<Widget>[
               Text(
-                '变更前：',
+                l.tr('Before:', '变更前：'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -148,6 +156,7 @@ class _ChangeCardState extends ConsumerState<_ChangeCard> {
               ),
               const SizedBox(height: 4),
               _NoteDiffSummary(
+                locale: l,
                 title: change.before!.title,
                 body: change.before!.body,
                 tags: change.before!.tags,
@@ -159,7 +168,7 @@ class _ChangeCardState extends ConsumerState<_ChangeCard> {
               const SizedBox(height: 10),
             if (change.after != null) ...<Widget>[
               Text(
-                '变更后：',
+                l.tr('After:', '变更后：'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -168,6 +177,7 @@ class _ChangeCardState extends ConsumerState<_ChangeCard> {
               ),
               const SizedBox(height: 4),
               _NoteDiffSummary(
+                locale: l,
                 title: change.after!.title,
                 body: change.after!.body,
                 tags: change.after!.tags,
@@ -184,6 +194,7 @@ class _ChangeCardState extends ConsumerState<_ChangeCard> {
 
 class _NoteDiffSummary extends StatelessWidget {
   const _NoteDiffSummary({
+    required this.locale,
     required this.title,
     required this.body,
     required this.tags,
@@ -191,6 +202,7 @@ class _NoteDiffSummary extends StatelessWidget {
     required this.updatedAt,
   });
 
+  final AppLocale locale;
   final String title;
   final String body;
   final List<String> tags;
@@ -202,15 +214,26 @@ class _NoteDiffSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('标题：$title', style: const TextStyle(fontSize: 13)),
+        Text(locale.tr('Title: $title', '标题：$title'),
+            style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 2),
-        Text('正文：$body', style: const TextStyle(fontSize: 13)),
+        Text(locale.tr('Body: $body', '正文：$body'),
+            style: const TextStyle(fontSize: 13)),
         if (tags.isNotEmpty)
-          Text('标签：${tags.join('、')}', style: const TextStyle(fontSize: 12)),
+          Text(
+            locale.tr('Tags: ${tags.join(', ')}', '标签：${tags.join('、')}'),
+            style: const TextStyle(fontSize: 12),
+          ),
         if (links.isNotEmpty)
-          Text('关联：${links.join(', ')}', style: const TextStyle(fontSize: 12)),
+          Text(
+            locale.tr('Links: ${links.join(', ')}', '关联：${links.join(', ')}'),
+            style: const TextStyle(fontSize: 12),
+          ),
         Text(
-          '更新时间：${formatLocalTime(updatedAt)}',
+          locale.tr(
+            'Updated: ${formatLocalTime(updatedAt)}',
+            '更新时间：${formatLocalTime(updatedAt)}',
+          ),
           style: const TextStyle(fontSize: 11),
         ),
       ],

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/auth_models.dart';
 import '../../data/models/common_models.dart';
 import '../../data/repositories/system_repository.dart';
+import '../i18n/app_locale.dart';
 import '../network/api_client.dart';
 import '../network/api_failure.dart';
 import 'capability_policy.dart';
@@ -207,10 +208,10 @@ class SessionController extends Notifier<SessionState> {
     } catch (_) {
       state = state.copyWith(
         isConnecting: false,
-        lastError: const ApiFailure(
+        lastError: ApiFailure(
           code: 'NETWORK_UNAVAILABLE',
           message: 'Unexpected connection error.',
-          userMessage: '连接服务失败，请检查地址后重试。',
+          userMessage: tr('Failed to connect to the server. Check the URL and retry.', '连接服务失败，请检查地址后重试。'),
         ),
       );
       return false;
@@ -277,10 +278,10 @@ class SessionController extends Notifier<SessionState> {
     state = state.copyWith(
       policy: policy,
       clearSession: true,
-      lastError: const ApiFailure(
+      lastError: ApiFailure(
         code: 'AUTH_REQUIRED',
         message: 'Session expired.',
-        userMessage: '当前会话已过期，请重新登录。',
+        userMessage: tr('Session expired. Please sign in again.', '当前会话已过期，请重新登录。'),
       ),
     );
   }

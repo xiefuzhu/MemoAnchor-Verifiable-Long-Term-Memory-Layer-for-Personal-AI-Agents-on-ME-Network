@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/providers.dart';
 import '../../shared/ui/adaptive_icons.dart';
 import '../../shared/ui/adaptive_widgets.dart';
@@ -35,6 +36,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final session = ref.watch(sessionControllerProvider);
     final memState = ref.watch(memoryControllerProvider);
     final policy = session.policy;
@@ -42,12 +44,12 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     if (policy == null) {
       return AppPageScaffold(
-        title: '首页',
+        title: l.tr('Home', '首页'),
         body: AppBanner(
-          title: '尚未连接到服务',
+          title: l.tr('Not connected to a server', '尚未连接到服务'),
           severity: AppBannerSeverity.warning,
           action: AppPrimaryButton(
-            label: '配置连接',
+            label: l.tr('Configure Connection', '配置连接'),
             onPressed: () => context.go('/connect'),
           ),
         ),
@@ -55,12 +57,12 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
 
     return AppPageScaffold(
-      title: 'MemoAnchor 工作台',
+      title: l.tr('MemoAnchor Workspace', 'MemoAnchor 工作台'),
       subtitle: policy.environmentLabel,
       actions: <Widget>[
         AppIconButton(
           icon: AppIcons.refresh(ui),
-          tooltip: '刷新工作区',
+          tooltip: l.tr('Refresh workspace', '刷新工作区'),
           onPressed: () =>
               ref.read(memoryControllerProvider.notifier).loadWorkspace(),
         ),
@@ -70,13 +72,16 @@ class _HomePageState extends ConsumerState<HomePage> {
         children: <Widget>[
           if (session.pendingOperation != null) ...<Widget>[
             AppBanner(
-              title: '检测到未完成的交易记录',
-              content:
-                  '操作类型：${session.pendingOperation!.kind == 'snapshot' ? '记忆快照' : '操作回执'} · '
-                  '目标版本 v${session.pendingOperation!.version} · 状态：${session.pendingOperation!.phase.name}',
+              title: l.tr('Pending Transaction Detected', '检测到未完成的交易记录'),
+              content: l.tr(
+                'Type: ${session.pendingOperation!.kind == 'snapshot' ? 'Memory Snapshot' : 'Action Receipt'} · '
+                    'Version v${session.pendingOperation!.version} · Phase: ${session.pendingOperation!.phase.name}',
+                '操作类型：${session.pendingOperation!.kind == 'snapshot' ? '记忆快照' : '操作回执'} · '
+                    '目标版本 v${session.pendingOperation!.version} · 状态：${session.pendingOperation!.phase.name}',
+              ),
               severity: AppBannerSeverity.warning,
               action: AppPrimaryButton(
-                label: '前往查询并恢复',
+                label: l.tr('Check & Recover', '前往查询并恢复'),
                 icon: AppIcons.restore(ui),
                 onPressed: () {
                   ref
@@ -99,13 +104,15 @@ class _HomePageState extends ConsumerState<HomePage> {
           ],
 
           if (memState.isLoading && memory == null)
-            const AppProgress(label: '正在加载工作区记忆…')
+            AppProgress(label: l.tr('Loading workspace memory…', '正在加载工作区记忆…'))
           else if (memory != null) ...<Widget>[
             if (memory.head == null) ...<Widget>[
-              const AppBanner(
-                title: '暂时无法读取链上版本',
-                content:
-                    '当前链上 RPC 暂不可达（head=null）。有权限时仍可进行本地编辑，依赖最新链状态的快照确认与回滚已暂停。',
+              AppBanner(
+                title: l.tr('Unable to Read On-Chain Version', '暂时无法读取链上版本'),
+                content: l.tr(
+                  'On-chain RPC is temporarily unreachable (head=null). Local editing remains available if authorized; chain-dependent actions are paused.',
+                  '当前链上 RPC 暂不可达（head=null）。有权限时仍可进行本地编辑，依赖最新链状态的快照确认与回滚已暂停。',
+                ),
                 severity: AppBannerSeverity.warning,
               ),
               const SizedBox(height: 14),
@@ -117,31 +124,35 @@ class _HomePageState extends ConsumerState<HomePage> {
                 final columns = constraints.maxWidth >= 680 ? 3 : 1;
                 final items = <Widget>[
                   _StatCard(
-                    label: '当前记忆数',
-                    value: '${memory.notes.length} 条',
-                    hint: memory.dirty ? '包含本地草稿状态' : '与当前版本一致',
+                    label: l.tr('Current Notes', '当前记忆数'),
+                    value: l.tr('${memory.notes.length} notes', '${memory.notes.length} 条'),
+                    hint: memory.dirty
+                        ? l.tr('Includes local draft edits', '包含本地草稿状态')
+                        : l.tr('Matches signed version', '与当前版本一致'),
                   ),
                   _StatCard(
-                    label: '最近签名版本',
+                    label: l.tr('Latest Signed Version', '最近签名版本'),
                     value: memory.head != null
                         ? 'v${memory.head}'
-                        : (memory.version > 0 ? '本地 v${memory.version}' : '暂无快照'),
+                        : (memory.version > 0
+                            ? l.tr('Local v${memory.version}', '本地 v${memory.version}')
+                            : l.tr('None', '暂无快照')),
                     hint: memory.snapshots.isNotEmpty
-                        ? '共 ${memory.snapshots.length} 个历史快照'
-                        : '尚未生成链上快照',
+                        ? l.tr('${memory.snapshots.length} historical snapshots', '共 ${memory.snapshots.length} 个历史快照')
+                        : l.tr('No on-chain snapshots yet', '尚未生成链上快照'),
                   ),
                   _StatCard(
-                    label: '草稿状态',
+                    label: l.tr('Draft Status', '草稿状态'),
                     value: memory.dirty
                         ? (memState.draftDiff != null
-                            ? '${memState.draftDiff!.changes.length} 项待存证'
-                            : '有未存证修改')
-                        : '已同步',
+                            ? l.tr('${memState.draftDiff!.changes.length} pending', '${memState.draftDiff!.changes.length} 项待存证')
+                            : l.tr('Unanchored Edits', '有未存证修改'))
+                        : l.tr('Synced', '已同步'),
                     hint: memory.restoredFrom != null
-                        ? '恢复自 v${memory.restoredFrom}（尚未存证）'
+                        ? l.tr('Restored from v${memory.restoredFrom} (unanchored)', '恢复自 v${memory.restoredFrom}（尚未存证）')
                         : (memory.candidate != null
-                            ? '候选根已整理（未上链）'
-                            : '无待签名草稿'),
+                            ? l.tr('Candidate root ready (not on-chain)', '候选根已整理（未上链）')
+                            : l.tr('No draft awaiting signature', '无待签名草稿')),
                   ),
                 ];
 
@@ -179,10 +190,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            '工作副本有未存证修改',
-                            style: TextStyle(
+                            l.tr('Unanchored Changes in Working Copy', '工作副本有未存证修改'),
+                            style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                             ),
@@ -193,11 +204,16 @@ class _HomePageState extends ConsumerState<HomePage> {
                     ),
                     const SizedBox(height: 6),
                     if (memory.restoredFrom != null)
-                      Text('当前草稿恢复自历史版本 v${memory.restoredFrom}，确认快照后将生成新版本，原有链上历史完整保留。'),
+                      Text(
+                        l.tr(
+                          'Draft restored from v${memory.restoredFrom}. Confirming a snapshot creates a new version while preserving prior on-chain history.',
+                          '当前草稿恢复自历史版本 v${memory.restoredFrom}，确认快照后将生成新版本，原有链上历史完整保留。',
+                        ),
+                      ),
                     if (memory.candidate != null) ...<Widget>[
                       const SizedBox(height: 6),
                       HashView(
-                        label: '候选根（v${memory.candidate!.version}）',
+                        label: l.tr('Candidate Root (v${memory.candidate!.version})', '候选根（v${memory.candidate!.version}）'),
                         value: memory.candidate!.root,
                       ),
                     ],
@@ -208,14 +224,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                       children: <Widget>[
                         if (policy.canDiff)
                           AppSecondaryButton(
-                            label: '查看草稿差异',
+                            label: l.tr('View Draft Diff', '查看草稿差异'),
                             icon: AppIcons.diff(ui),
                             onPressed: () => context.push('/diff'),
                           ),
                         if (policy.canSignSnapshots &&
                             policy.canRunChainDependentAction(memory.head))
                           AppPrimaryButton(
-                            label: '确认快照并签名',
+                            label: l.tr('Confirm Snapshot & Sign', '确认快照并签名'),
                             icon: AppIcons.sign(ui),
                             onPressed: () {
                               ref
@@ -237,9 +253,9 @@ class _HomePageState extends ConsumerState<HomePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Text(
-                    '常用动作',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  Text(
+                    l.tr('Quick Actions', '常用动作'),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -248,29 +264,29 @@ class _HomePageState extends ConsumerState<HomePage> {
                     children: <Widget>[
                       if (policy.canRememberWithModel)
                         AppPrimaryButton(
-                          label: '记住一句话（模型提取）',
+                          label: l.tr('Remember Statement (LLM)', '记住一句话（模型提取）'),
                           icon: AppIcons.spark(ui),
                           onPressed: () => context.push('/remember'),
                         ),
                       AppPrimaryButton(
-                        label: '语义回忆 / 证据检索',
+                        label: l.tr('Recall & Proof Search', '语义回忆 / 证据检索'),
                         icon: AppIcons.search(ui),
                         onPressed: () => context.push('/recall'),
                       ),
                       if (policy.canEdit)
                         AppSecondaryButton(
-                          label: '手工新建笔记',
+                          label: l.tr('New Note', '手工新建笔记'),
                           icon: AppIcons.add(ui),
                           onPressed: () => context.push('/edit'),
                         ),
                       AppSecondaryButton(
-                        label: '历史快照时间轴',
+                        label: l.tr('Snapshot History', '历史快照时间轴'),
                         icon: AppIcons.history(ui),
                         onPressed: () => context.push('/history'),
                       ),
                       if (policy.canDiff)
                         AppSecondaryButton(
-                          label: '版本对比',
+                          label: l.tr('Compare Versions', '版本对比'),
                           icon: AppIcons.diff(ui),
                           onPressed: () => context.push('/diff'),
                         ),
@@ -284,36 +300,42 @@ class _HomePageState extends ConsumerState<HomePage> {
             if (memory.notes.isEmpty) ...<Widget>[
               const SizedBox(height: 14),
               AppBanner(
-                title: '当前工作区尚无记忆笔记',
+                title: l.tr('No memory notes in this workspace yet', '当前工作区尚无记忆笔记'),
                 content: policy.canEdit
-                    ? '你可以点击上方“手工新建笔记”或“记住一句话”创建第一条可复查记忆，随后确认快照生成 v1。'
-                    : '当前环境为只读模式且工作区为空。',
+                    ? l.tr(
+                        'Click "New Note" or "Remember Statement" above to create your first verifiable note, then sign a snapshot for v1.',
+                        '你可以点击上方“手工新建笔记”或“记住一句话”创建第一条可复查记忆，随后确认快照生成 v1。',
+                      )
+                    : l.tr('Current environment is read-only and empty.', '当前环境为只读模式且工作区为空。'),
                 severity: AppBannerSeverity.info,
               ),
             ] else ...<Widget>[
               const SizedBox(height: 16),
               Row(
                 children: <Widget>[
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      '最近快照',
-                      style: TextStyle(
+                      l.tr('Recent Snapshots', '最近快照'),
+                      style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                   AppSecondaryButton(
-                    label: '全部历史',
+                    label: l.tr('All History', '全部历史'),
                     onPressed: () => context.push('/history'),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
               if (memory.snapshots.isEmpty)
-                const AppBanner(
-                  title: '暂无已签名快照',
-                  content: '保存笔记后确认一次快照即可产生可核验版本。',
+                AppBanner(
+                  title: l.tr('No signed snapshots yet', '暂无已签名快照'),
+                  content: l.tr(
+                    'Save a note and confirm a snapshot to create a verifiable version.',
+                    '保存笔记后确认一次快照即可产生可核验版本。',
+                  ),
                 )
               else
                 ...memory.snapshots.take(3).map(
@@ -334,7 +356,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                           WrapCrossAlignment.center,
                                       children: <Widget>[
                                         Text(
-                                          '版本 v${snap.version}',
+                                          l.tr('Version v${snap.version}', '版本 v${snap.version}'),
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w700,
                                           ),
@@ -345,13 +367,19 @@ class _HomePageState extends ConsumerState<HomePage> {
                                         ),
                                         if (snap.restoredFrom != null)
                                           AppChip(
-                                            label: '恢复自 v${snap.restoredFrom}',
+                                            label: l.tr(
+                                              'Restored from v${snap.restoredFrom}',
+                                              '恢复自 v${snap.restoredFrom}',
+                                            ),
                                           ),
                                       ],
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
-                                      '${snap.noteCount} 条笔记 · ${formatLocalTime(snap.createdAt)}',
+                                      l.tr(
+                                        '${snap.noteCount} notes · ${formatLocalTime(snap.createdAt)}',
+                                        '${snap.noteCount} 条笔记 · ${formatLocalTime(snap.createdAt)}',
+                                      ),
                                       style: TextStyle(
                                         fontSize: 12,
                                         color:

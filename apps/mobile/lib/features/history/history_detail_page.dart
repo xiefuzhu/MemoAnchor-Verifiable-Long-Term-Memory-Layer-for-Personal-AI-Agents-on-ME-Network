@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/network/api_failure.dart';
 import '../../core/providers.dart';
 import '../../data/models/common_models.dart';
@@ -144,16 +145,25 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
     final ui = ref.read(uiFamilyProvider);
     final currentMem = ref.read(memoryControllerProvider).memory;
     final draftHint = currentMem?.dirty == true
-        ? '当前工作副本存在未存证草稿，恢复操作将覆盖当前未签名草稿（已签名历史快照不受影响，仍完整保留）。'
-        : '将把版本 v${widget.version} 的内容恢复为当前工作副本（不会修改链上已有历史版本）。';
+        ? tr(
+            'Your working copy has unsaved edits. Restoring will replace the unsigned draft (all signed on-chain snapshots remain intact).',
+            '当前工作副本存在未存证草稿，恢复操作将覆盖当前未签名草稿（已签名历史快照不受影响，仍完整保留）。',
+          )
+        : tr(
+            'This restores v${widget.version} into your local working copy without altering existing on-chain history.',
+            '将把版本 v${widget.version} 的内容恢复为当前工作副本（不会修改链上已有历史版本）。',
+          );
 
     final ok = await showAppConfirmDialog(
       context: context,
       ui: ui,
-      title: '恢复版本 v${widget.version} 到工作副本？',
-      message: '$draftHint\n\n恢复后需要你再次确认快照签名才会生成新版本。',
-      confirmLabel: '确认恢复到草稿',
-      cancelLabel: '取消',
+      title: tr('Restore v${widget.version} to Working Copy?', '恢复版本 v${widget.version} 到工作副本？'),
+      message: tr(
+        '$draftHint\n\nSign a new snapshot afterward to anchor the restored state as a new version.',
+        '$draftHint\n\n恢复后需要你再次确认快照签名才会生成新版本。',
+      ),
+      confirmLabel: tr('Restore to Draft', '确认恢复到草稿'),
+      cancelLabel: tr('Cancel', '取消'),
       isDanger: true,
     );
     if (!ok || !mounted) return;
@@ -169,7 +179,10 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
       showAppToast(
         context,
         ui,
-        '已恢复 v${widget.version} 到工作副本（尚未存证），可前往首页确认快照生成新版本。',
+        tr(
+          'Restored v${widget.version} into working copy (unanchored). Confirm snapshot on Home to create a new version.',
+          '已恢复 v${widget.version} 到工作副本（尚未存证），可前往首页确认快照生成新版本。',
+        ),
         severity: AppBannerSeverity.success,
       );
       context.go('/home');
@@ -179,6 +192,7 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final policy = ref.watch(sessionControllerProvider).policy;
     final currentWorkspace = ref.watch(memoryControllerProvider).memory;
     final hist = _historicalMemory;
@@ -193,7 +207,7 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
     }
 
     return AppPageScaffold(
-      title: '历史快照 v${widget.version}（只读）',
+      title: l.tr('Snapshot v${widget.version} (Read-Only)', '历史快照 v${widget.version}（只读）'),
       subtitle: snap != null ? formatLocalTime(snap.createdAt) : null,
       showBack: true,
       body: Column(
@@ -204,7 +218,7 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
             const SizedBox(height: 12),
           ],
           if (_loading)
-            const AppProgress(label: '正在读取历史版本…')
+            AppProgress(label: l.tr('Loading historical version…', '正在读取历史版本…'))
           else if (hist != null) ...<Widget>[
             AppCard(
               child: Column(
@@ -216,7 +230,7 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       Text(
-                        '快照 v${widget.version} · ${hist.notes.length} 条笔记',
+                        l.tr('Snapshot v${widget.version} · ${hist.notes.length} notes', '快照 v${widget.version} · ${hist.notes.length} 条笔记'),
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -227,15 +241,20 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
                           status: snap.status,
                           isMock: policy?.isMock == true,
                         ),
-                      if (snap?.restoredFrom != null)
-                        AppChip(label: '恢复自 v${snap!.restoredFrom}'),
+                      if (snap != null && snap.restoredFrom != null)
+                        AppChip(
+                          label: l.tr(
+                            'Restored from v${snap.restoredFrom}',
+                            '恢复自 v${snap.restoredFrom}',
+                          ),
+                        ),
                     ],
                   ),
                   if (snap != null) ...<Widget>[
                     const SizedBox(height: 8),
-                    HashView(label: '版本根 (Root)', value: snap.root, expandFull: true),
-                    HashView(label: '父根 (Parent)', value: snap.parentRoot),
-                    HashView(label: '交易哈希 (Tx)', value: snap.txHash, expandFull: true),
+                    HashView(label: l.tr('Root', '版本根 (Root)'), value: snap.root, expandFull: true),
+                    HashView(label: l.tr('Parent Root', '父根 (Parent)'), value: snap.parentRoot),
+                    HashView(label: l.tr('Tx Hash', '交易哈希 (Tx)'), value: snap.txHash, expandFull: true),
                   ],
                   const SizedBox(height: 12),
                   Wrap(
@@ -244,21 +263,21 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
                     children: <Widget>[
                       if (policy?.canVerify == true)
                         AppPrimaryButton(
-                          label: '核验原版存档',
+                          label: l.tr('Verify Archive', '核验原版存档'),
                           icon: AppIcons.verify(ui),
                           loading: _verifying,
                           onPressed: _verifyArchive,
                         ),
                       if (policy?.canVerify == true && hist.notes.isNotEmpty)
                         AppDangerButton(
-                          label: '篡改副本演练（首条正文加空格）',
+                          label: l.tr('Simulate Tamper (+1 Space)', '篡改副本演练（首条正文加空格）'),
                           icon: AppIcons.warning(ui),
                           onPressed: _verifying ? null : _verifyTamperedCopy,
                         ),
                       if (policy?.canRollback == true &&
                           policy!.canRunChainDependentAction(hist.head))
                         AppSecondaryButton(
-                          label: '恢复此版本到工作副本',
+                          label: l.tr('Restore to Working Copy', '恢复此版本到工作副本'),
                           icon: AppIcons.restore(ui),
                           onPressed: _restoring ? null : _confirmAndRestore,
                         ),
@@ -271,16 +290,34 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
             if (_archiveVerification != null) ...<Widget>[
               const SizedBox(height: 12),
               AppBanner(
-                title: '原版存档核验结果：${_archiveVerification!.status}',
+                title: l.tr(
+                  'Archive Verification: ${_archiveVerification!.status}',
+                  '原版存档核验结果：${_archiveVerification!.status}',
+                ),
                 content: _archiveVerification!.status == 'current'
                     ? (currentWorkspace?.dirty == true
-                        ? '当前签名版内容匹配。注意：本机另有未存证草稿，草稿本身未核验。'
-                        : '当前签名版内容与链上版本根完全匹配。')
+                        ? l.tr(
+                            'Signed version matches on-chain root. Note: local unanchored draft is not verified.',
+                            '当前签名版内容匹配。注意：本机另有未存证草稿，草稿本身未核验。',
+                          )
+                        : l.tr(
+                            'Signed version matches the on-chain Merkle root exactly.',
+                            '当前签名版内容与链上版本根完全匹配。',
+                          ))
                     : _archiveVerification!.status == 'historical'
-                        ? '该历史版本完整无篡改，当前链上已存在更新版本（head=v${_archiveVerification!.head}）。'
+                        ? l.tr(
+                            'Historical archive is intact and untampered (newer head=v${_archiveVerification!.head} exists).',
+                            '该历史版本完整无篡改，当前链上已存在更新版本（head=v${_archiveVerification!.head}）。',
+                          )
                         : _archiveVerification!.status == 'mismatch'
-                            ? '存档内容与链上根不符，请检查数据完整性。'
-                            : '当前暂无法连接链上核验，已保留本地数据，请稍后重试。',
+                            ? l.tr(
+                                'Archive content does not match the on-chain root.',
+                                '存档内容与链上根不符，请检查数据完整性。',
+                              )
+                            : l.tr(
+                                'Unable to reach on-chain RPC right now. Local data preserved; retry later.',
+                                '当前暂无法连接链上核验，已保留本地数据，请稍后重试。',
+                              ),
                 severity: switch (_archiveVerification!.status) {
                   'current' || 'historical' => AppBannerSeverity.success,
                   'mismatch' => AppBannerSeverity.error,
@@ -292,10 +329,16 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
             if (_tamperVerification != null) ...<Widget>[
               const SizedBox(height: 12),
               AppBanner(
-                title: '篡改副本核验告警：${_tamperVerification!.status}',
+                title: l.tr(
+                  'Tampered Copy Alert: ${_tamperVerification!.status}',
+                  '篡改副本核验告警：${_tamperVerification!.status}',
+                ),
                 content: _tamperVerification!.status == 'mismatch'
-                    ? '仅对深拷贝副本中第一条笔记正文追加了一个空格，计算根与链上根不符，原件未受影响。'
-                    : '返回状态：${_tamperVerification!.status}',
+                    ? l.tr(
+                        'Appending a single space to the first note copy broke root verification. Original archive untouched.',
+                        '仅对深拷贝副本中第一条笔记正文追加了一个空格，计算根与链上根不符，原件未受影响。',
+                      )
+                    : l.tr('Status: ${_tamperVerification!.status}', '返回状态：${_tamperVerification!.status}'),
                 severity: _tamperVerification!.status == 'mismatch'
                     ? AppBannerSeverity.error
                     : AppBannerSeverity.warning,
@@ -309,7 +352,10 @@ class _HistoryDetailPageState extends ConsumerState<HistoryDetailPage> {
 
             const SizedBox(height: 16),
             Text(
-              '该版本包含的笔记（${hist.notes.length} 条，只读）',
+              l.tr(
+                'Notes in This Version (${hist.notes.length}, Read-Only)',
+                '该版本包含的笔记（${hist.notes.length} 条，只读）',
+              ),
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),

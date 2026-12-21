@@ -1,6 +1,7 @@
 import '../../data/models/auth_models.dart';
 import '../../data/models/operation_models.dart';
 import '../../data/repositories/transaction_repository.dart';
+import '../i18n/app_locale.dart';
 import '../network/api_failure.dart';
 import '../session/workspace_scope.dart';
 
@@ -26,26 +27,47 @@ class PreparedTxValidator {
     String? expectedDigest,
   }) {
     if (prepared.kind != expectedKind) {
-      return '交易类型不匹配：预期 $expectedKind，实际 ${prepared.kind}。';
+      return tr(
+        'Transaction kind mismatch: expected $expectedKind, got ${prepared.kind}.',
+        '交易类型不匹配：预期 $expectedKind，实际 ${prepared.kind}。',
+      );
     }
     if (prepared.chainId != expectedChainId) {
-      return '链 ID 不匹配：预期 $expectedChainId，实际 ${prepared.chainId}。';
+      return tr(
+        'Chain ID mismatch: expected $expectedChainId, got ${prepared.chainId}.',
+        '链 ID 不匹配：预期 $expectedChainId，实际 ${prepared.chainId}。',
+      );
     }
     if (prepared.registry.toLowerCase() != expectedRegistry.toLowerCase()) {
-      return '目标合约地址与当前环境不一致。';
+      return tr(
+        'Registry contract address does not match the connected environment.',
+        '目标合约地址与当前环境不一致。',
+      );
     }
     if (prepared.tx.from.toLowerCase() != expectedOwner.toLowerCase()) {
-      return '交易发送账户 tx.from 与当前工作区地址不一致。';
+      return tr(
+        'Transaction sender tx.from does not match the active workspace owner.',
+        '交易发送账户 tx.from 与当前工作区地址不一致。',
+      );
     }
     if (prepared.tx.to.toLowerCase() != expectedRegistry.toLowerCase()) {
-      return '交易目标地址 tx.to 与当前合约地址不一致。';
+      return tr(
+        'Transaction target tx.to does not match the registry contract.',
+        '交易目标地址 tx.to 与当前合约地址不一致。',
+      );
     }
     if (prepared.tx.value.toLowerCase() != '0x0') {
-      return '交易附带金额 tx.value 必须为 0x0，已中止发送。';
+      return tr(
+        'Transaction tx.value must be 0x0. Send aborted.',
+        '交易附带金额 tx.value 必须为 0x0，已中止发送。',
+      );
     }
     if (expectedDigest != null &&
         prepared.digest?.toLowerCase() != expectedDigest.toLowerCase()) {
-      return '操作回执摘要 digest 不匹配，已中止发送。';
+      return tr(
+        'Action receipt digest mismatch. Send aborted.',
+        '操作回执摘要 digest 不匹配，已中止发送。',
+      );
     }
     return null;
   }
@@ -75,17 +97,20 @@ class LocalDevWalletAdapter implements WalletAdapter {
   final bool canUseDevSend;
 
   @override
-  String get adapterName => '本地临时钱包（/dev/send）';
+  String get adapterName => tr('Local Dev Wallet (/dev/send)', '本地临时钱包（/dev/send）');
 
   @override
   bool get isLocalDev => true;
 
   @override
   Future<String> signMessage(LoginChallengeModel challenge) async {
-    throw const ApiFailure(
+    throw ApiFailure(
       code: 'DEMO_ONLY',
       message: 'Local dev adapter does not sign external wallet challenges.',
-      userMessage: '本地模拟发送器不支持外部钱包签名。',
+      userMessage: tr(
+        'Local dev sender does not sign external wallet challenges.',
+        '本地模拟发送器不支持外部钱包签名。',
+      ),
     );
   }
 
@@ -96,10 +121,13 @@ class LocalDevWalletAdapter implements WalletAdapter {
     required PreparedModel prepared,
   }) async {
     if (!canUseDevSend) {
-      throw const ApiFailure(
+      throw ApiFailure(
         code: 'DEMO_ONLY',
         message: 'Dev send is forbidden in this environment.',
-        userMessage: '当前环境禁止调用 /dev/send 本地模拟发送。',
+        userMessage: tr(
+          'Local /dev/send is disabled in this environment.',
+          '当前环境禁止调用 /dev/send 本地模拟发送。',
+        ),
       );
     }
     final txHash = await repository.devSend(
@@ -124,7 +152,7 @@ class ExternalWalletAdapter implements WalletAdapter {
       onManualSendTransaction;
 
   @override
-  String get adapterName => '外部钱包（原样签名）';
+  String get adapterName => tr('External Wallet (Raw Sign)', '外部钱包（原样签名）');
 
   @override
   bool get isLocalDev => false;
@@ -133,18 +161,21 @@ class ExternalWalletAdapter implements WalletAdapter {
   Future<String> signMessage(LoginChallengeModel challenge) async {
     final handler = onManualSignMessage;
     if (handler == null) {
-      throw const ApiFailure(
+      throw ApiFailure(
         code: 'WALLET_UNAVAILABLE',
         message: 'External wallet signer not attached.',
-        userMessage: '当前未连接外部钱包，请在登录页复制挑战并在钱包完成 personal_sign 后粘贴签名。',
+        userMessage: tr(
+          'No external wallet connected. Copy the challenge on the login screen, sign via personal_sign, and paste the signature.',
+          '当前未连接外部钱包，请在登录页复制挑战并在钱包完成 personal_sign 后粘贴签名。',
+        ),
       );
     }
     final sig = await handler(challenge);
     if (sig == null || sig.trim().isEmpty) {
-      throw const ApiFailure(
+      throw ApiFailure(
         code: 'WALLET_REJECTED',
         message: 'User cancelled wallet signature.',
-        userMessage: '已取消钱包签名。',
+        userMessage: tr('Wallet signature cancelled.', '已取消钱包签名。'),
       );
     }
     return sig.trim();
@@ -158,10 +189,13 @@ class ExternalWalletAdapter implements WalletAdapter {
   }) async {
     final handler = onManualSendTransaction;
     if (handler == null) {
-      throw const ApiFailure(
+      throw ApiFailure(
         code: 'WALLET_UNAVAILABLE',
         message: 'External wallet sender not attached.',
-        userMessage: '真实链交易需由已验收的外部钱包原样发送 tx 并填入交易哈希进行确认，禁止切换本地发送。',
+        userMessage: tr(
+          'Live chain transactions must be sent verbatim by an external wallet and confirmed via txHash. Local dev send is forbidden.',
+          '真实链交易需由已验收的外部钱包原样发送 tx 并填入交易哈希进行确认，禁止切换本地发送。',
+        ),
       );
     }
     return handler(prepared);

@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/i18n/app_locale.dart';
 import '../ui_family.dart';
 
 /// Windows x86_64 与 macOS arm64 专用 Fluent UI 根应用。
@@ -18,6 +19,7 @@ class FluentAppRoot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appTheme = ref.watch(themeModeProvider);
+    final appLocale = ref.watch(appLocaleProvider);
     final fluentThemeMode = switch (appTheme) {
       AppThemeMode.system => fluent.ThemeMode.system,
       AppThemeMode.light => fluent.ThemeMode.light,
@@ -48,10 +50,10 @@ class FluentAppRoot extends ConsumerWidget {
         accentColor: accent,
         visualDensity: fluent.VisualDensity.standard,
       ),
-      locale: const Locale('zh', 'CN'),
+      locale: appLocale.flutterLocale,
       supportedLocales: const <Locale>[
-        Locale('zh', 'CN'),
         Locale('en', 'US'),
+        Locale('zh', 'CN'),
       ],
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
         fluent.FluentLocalizations.delegate,

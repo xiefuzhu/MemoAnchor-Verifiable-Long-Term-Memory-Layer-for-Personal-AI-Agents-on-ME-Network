@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/validation/input_validator.dart';
 import '../../data/models/common_models.dart';
 import '../../shared/ui/adaptive_icons.dart';
@@ -55,7 +56,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
     if (_saving) return;
     final raw = _tagInputController.text.trim();
     if (raw.isEmpty) return;
-    final err = InputValidator.validateTagOrLink(raw, label: '标签');
+    final err = InputValidator.validateTagOrLink(raw, label: tr('Tag', '标签'));
     final ui = ref.read(uiFamilyProvider);
     if (err != null) {
       showAppToast(context, ui, err, severity: AppBannerSeverity.warning);
@@ -78,10 +79,13 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
     return showAppConfirmDialog(
       context: context,
       ui: ui,
-      title: '放弃未提交修改？',
-      message: '当前表单有尚未保存的内容，离开后将丢失这些编辑。',
-      confirmLabel: '放弃离开',
-      cancelLabel: '继续编辑',
+      title: tr('Discard unsaved edits?', '放弃未提交修改？'),
+      message: tr(
+        'This form has unsaved edits. Leaving now will discard them.',
+        '当前表单有尚未保存的内容，离开后将丢失这些编辑。',
+      ),
+      confirmLabel: tr('Discard & Leave', '放弃离开'),
+      cancelLabel: tr('Keep Editing', '继续编辑'),
       isDanger: true,
     );
   }
@@ -123,7 +127,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
     showAppToast(
       context,
       ui,
-      '已保存到本地草稿（未存证）',
+      tr('Saved to local draft (unanchored)', '已保存到本地草稿（未存证）'),
       severity: AppBannerSeverity.success,
     );
     context.pop();
@@ -132,6 +136,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final memState = ref.watch(memoryControllerProvider);
     final allNotes = memState.memory?.notes ?? const <NoteModel>[];
     final linkCandidates = allNotes
@@ -148,8 +153,12 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
         }
       },
       child: AppPageScaffold(
-        title: widget.existing == null ? '新建笔记' : '编辑笔记',
-        subtitle: widget.existing != null ? 'ID: ${widget.existing!.id}' : '写入本地草稿',
+        title: widget.existing == null
+            ? l.tr('New Note', '新建笔记')
+            : l.tr('Edit Note', '编辑笔记'),
+        subtitle: widget.existing != null
+            ? 'ID: ${widget.existing!.id}'
+            : l.tr('Writes to local draft', '写入本地草稿'),
         showBack: true,
         onBack: () async {
           final leave = await _confirmLeaveIfDirty();
@@ -161,9 +170,12 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             if (widget.existing?.isAgentOrigin == true) ...<Widget>[
-              const AppBanner(
-                title: '手工接管提示',
-                content: '该笔记原本由模型提取创建。手工保存后将转为人工接管笔记，后续模型将无法原地改写此笔记。',
+              AppBanner(
+                title: l.tr('Manual Takeover Notice', '手工接管提示'),
+                content: l.tr(
+                  'This note was originally extracted by the model. Saving manually transfers ownership so future LLM calls cannot overwrite it in-place.',
+                  '该笔记原本由模型提取创建。手工保存后将转为人工接管笔记，后续模型将无法原地改写此笔记。',
+                ),
                 severity: AppBannerSeverity.warning,
               ),
               const SizedBox(height: 14),
@@ -179,8 +191,8 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                   AppTextField(
                     controller: _titleController,
                     enabled: !_saving,
-                    label: '标题（必填，1~120 字符）',
-                    placeholder: '例如：出行偏好',
+                    label: l.tr('Title (required, 1–120 chars)', '标题（必填，1~120 字符）'),
+                    placeholder: l.tr('e.g. Travel Preference', '例如：出行偏好'),
                     errorText: _titleError,
                     onChanged: (_) => setState(() => _dirty = true),
                   ),
@@ -188,8 +200,8 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                   AppTextField(
                     controller: _bodyController,
                     enabled: !_saving,
-                    label: '正文（必填，1~32000 字符）',
-                    placeholder: '输入长期记忆内容…',
+                    label: l.tr('Body (required, 1–32000 chars)', '正文（必填，1~32000 字符）'),
+                    placeholder: l.tr('Enter long-term memory content…', '输入长期记忆内容…'),
                     minLines: 5,
                     maxLines: 12,
                     errorText: _bodyError,
@@ -202,8 +214,8 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                         child: AppTextField(
                           controller: _tagInputController,
                           enabled: !_saving,
-                          label: '标签',
-                          placeholder: '输入标签后点击添加',
+                          label: l.tr('Tags', '标签'),
+                          placeholder: l.tr('Type a tag and click Add', '输入标签后点击添加'),
                           onSubmitted: (_) => _addTag(),
                         ),
                       ),
@@ -211,7 +223,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                       Padding(
                         padding: const EdgeInsets.only(top: 18),
                         child: AppSecondaryButton(
-                          label: '添加',
+                          label: l.tr('Add', '添加'),
                           icon: AppIcons.add(ui),
                           onPressed: _saving ? null : _addTag,
                         ),
@@ -235,7 +247,7 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                           ),
                         ),
                         AppSecondaryButton(
-                          label: '清空全部标签',
+                          label: l.tr('Clear All Tags', '清空全部标签'),
                           onPressed: _saving ? null : () => setState(() {
                             _tags.clear();
                             _tagsTouched = true;
@@ -247,22 +259,28 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                   ] else
                     Text(
                       widget.existing != null && !_tagsTouched
-                          ? '未修改标签（保存时省略字段以保留原值）。'
-                          : '当前无标签（保存时将提交空数组）。',
+                          ? l.tr(
+                              'Tags unchanged (omitted on save to preserve existing tags).',
+                              '未修改标签（保存时省略字段以保留原值）。',
+                            )
+                          : l.tr(
+                              'No tags (submits empty array on save).',
+                              '当前无标签（保存时将提交空数组）。',
+                            ),
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary(context, ui),
                       ),
                     ),
                   const AppDivider(height: 24),
-                  const Text(
-                    '关联其他笔记',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  Text(
+                    l.tr('Link Other Notes', '关联其他笔记'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
                   if (linkCandidates.isEmpty)
                     Text(
-                      '当前工作区暂无其他可关联笔记。',
+                      l.tr('No other notes available to link in this workspace.', '当前工作区暂无其他可关联笔记。'),
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary(context, ui),
@@ -293,14 +311,14 @@ class _NoteEditPageState extends ConsumerState<NoteEditPage> {
                   Row(
                     children: <Widget>[
                       AppPrimaryButton(
-                        label: '保存到工作副本',
+                        label: l.tr('Save to Working Copy', '保存到工作副本'),
                         icon: AppIcons.verify(ui),
                         loading: _saving || memState.isSaving,
                         onPressed: _submit,
                       ),
                       const SizedBox(width: 10),
                       AppSecondaryButton(
-                        label: '取消',
+                        label: l.tr('Cancel', '取消'),
                         onPressed: _saving ? null : () async {
                           final leave = await _confirmLeaveIfDirty();
                           if (leave && context.mounted) {

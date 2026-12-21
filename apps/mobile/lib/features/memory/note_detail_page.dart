@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/providers.dart';
 import '../../data/models/common_models.dart';
 import '../../shared/ui/adaptive_icons.dart';
@@ -28,6 +29,7 @@ class NoteDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final policy = ref.watch(sessionControllerProvider).policy;
     final workspaceMemory = ref.watch(memoryControllerProvider).memory;
 
@@ -48,11 +50,14 @@ class NoteDetailPage extends ConsumerWidget {
 
     if (note == null) {
       return AppPageScaffold(
-        title: '笔记不可用',
+        title: l.tr('Note Unavailable', '笔记不可用'),
         showBack: true,
         body: AppBanner(
-          title: '未找到目标笔记（ID: $noteId）',
-          content: '该关联目标在当前版本中不存在或已被移除。',
+          title: l.tr('Target note not found (ID: $noteId)', '未找到目标笔记（ID: $noteId）'),
+          content: l.tr(
+            'This linked note does not exist or was removed in this version.',
+            '该关联目标在当前版本中不存在或已被移除。',
+          ),
           severity: AppBannerSeverity.warning,
         ),
       );
@@ -64,13 +69,15 @@ class NoteDetailPage extends ConsumerWidget {
     return AppPageScaffold(
       title: currentNote.title,
       subtitle: isHistorical
-          ? '历史版本 v$readonlyVersion（只读）'
-          : (currentNote.isAgentOrigin ? '模型提取笔记' : '手工笔记'),
+          ? l.tr('Historical v$readonlyVersion (Read-Only)', '历史版本 v$readonlyVersion（只读）')
+          : (currentNote.isAgentOrigin
+              ? l.tr('Agent-Extracted Note', '模型提取笔记')
+              : l.tr('Manual Note', '手工笔记')),
       showBack: true,
       actions: <Widget>[
         if (!isHistorical && policy?.canEdit == true)
           AppPrimaryButton(
-            label: '编辑',
+            label: l.tr('Edit', '编辑'),
             icon: AppIcons.edit(ui),
             onPressed: () => context.push('/edit', extra: currentNote),
           ),
@@ -89,11 +96,14 @@ class NoteDetailPage extends ConsumerWidget {
                     AppChip(label: 'ID: ${currentNote.id}'),
                     AppChip(
                       label: currentNote.isAgentOrigin
-                          ? '来源：Agent 模型'
-                          : '来源：手工编辑',
+                          ? l.tr('Origin: Agent Model', '来源：Agent 模型')
+                          : l.tr('Origin: Manual Edit', '来源：手工编辑'),
                     ),
                     AppChip(
-                      label: '更新：${formatLocalTime(currentNote.updatedAt)}',
+                      label: l.tr(
+                        'Updated: ${formatLocalTime(currentNote.updatedAt)}',
+                        '更新：${formatLocalTime(currentNote.updatedAt)}',
+                      ),
                     ),
                   ],
                 ),
@@ -124,11 +134,16 @@ class NoteDetailPage extends ConsumerWidget {
                   children: <Widget>[
                     Icon(AppIcons.link(ui), size: 16),
                     const SizedBox(width: 6),
-                    Text(
-                      '关联笔记（${currentNote.links.length}）',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Text(
+                        l.tr(
+                          'Linked Notes (${currentNote.links.length})',
+                          '关联笔记（${currentNote.links.length}）',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -136,7 +151,7 @@ class NoteDetailPage extends ConsumerWidget {
                 const SizedBox(height: 10),
                 if (currentNote.links.isEmpty)
                   Text(
-                    '此笔记暂无正向关联。',
+                    l.tr('No outgoing links on this note.', '此笔记暂无正向关联。'),
                     style: TextStyle(
                       fontSize: 13,
                       color: AppColors.textSecondary(context, ui),
@@ -149,8 +164,8 @@ class NoteDetailPage extends ConsumerWidget {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: AppBanner(
-                          title: '关联目标不可用：$targetId',
-                          content: '该笔记在当前版本中不存在。',
+                          title: l.tr('Linked target unavailable: $targetId', '关联目标不可用：$targetId'),
+                          content: l.tr('This note does not exist in this version.', '该笔记在当前版本中不存在。'),
                           severity: AppBannerSeverity.warning,
                         ),
                       );
@@ -188,7 +203,9 @@ class NoteDetailPage extends ConsumerWidget {
                                     ),
                                   ),
                                   Text(
-                                    isSelf ? '指向自身（不循环展开）' : 'ID: ${target.id}',
+                                    isSelf
+                                        ? l.tr('Self-reference (not expanded)', '指向自身（不循环展开）')
+                                        : 'ID: ${target.id}',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: AppColors.textSecondary(context, ui),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/network/api_failure.dart';
 import '../../core/providers.dart';
 import '../../core/validation/input_validator.dart';
@@ -133,7 +134,7 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
       showAppToast(
         context,
         ui,
-        '原始 input 或 output 不是合法 JSON，请检查格式。',
+        tr('Raw input or output is not valid JSON. Check formatting.', '原始 input 或 output 不是合法 JSON，请检查格式。'),
         severity: AppBannerSeverity.error,
       );
       return;
@@ -177,7 +178,7 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
     if (withHeight && _daHeightController.text.trim().isNotEmpty) {
       final err = InputValidator.validatePositiveIntString(
         _daHeightController.text,
-        label: 'ME-DA 区块高度',
+        label: tr('ME-DA block height', 'ME-DA 区块高度'),
       );
       if (err != null) {
         final ui = ref.read(uiFamilyProvider);
@@ -215,6 +216,7 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final session = ref.watch(sessionControllerProvider);
     final policy = session.policy;
     final memory = ref.watch(memoryControllerProvider).memory;
@@ -231,17 +233,16 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
 
     if (action == null) {
       return AppPageScaffold(
-        title: '操作详情',
+        title: l.tr('Action Details', '操作详情'),
         showBack: true,
-        body: const AppBanner(
-          title: '未找到该操作记录',
+        body: AppBanner(
+          title: l.tr('Action record not found', '未找到该操作记录'),
           severity: AppBannerSeverity.warning,
         ),
       );
     }
 
     final current = action;
-    // 检查该操作绑定的快照版本是否已上链且根一致（6.2 节 memory.remember 规则）
     SnapshotModel? matchedSnapshot;
     if (memory != null) {
       for (final s in memory.snapshots) {
@@ -281,46 +282,53 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
                     ),
                     AppChip(
                       label: switch (current.source) {
-                        'agent' => '执行来源：后端 Agent',
-                        'reported' => '执行来源：外部上报（仅证明摘要签名）',
-                        _ => '执行来源：未知',
+                        'agent' => l.tr('Origin: Backend Agent', '执行来源：后端 Agent'),
+                        'reported' => l.tr('Origin: External Report (Digest Signed)', '执行来源：外部上报（仅证明摘要签名）'),
+                        _ => l.tr('Origin: Unknown', '执行来源：未知'),
                       },
                     ),
-                    AppChip(label: '绑定版本：v${current.version}'),
+                    AppChip(label: l.tr('Bound Version: v${current.version}', '绑定版本：v${current.version}')),
                   ],
                 ),
                 const SizedBox(height: 10),
-                Text('时间：${formatLocalTime(current.at)}'),
+                Text(l.tr('Time: ${formatLocalTime(current.at)}', '时间：${formatLocalTime(current.at)}')),
                 const SizedBox(height: 6),
-                HashView(label: '操作 ID', value: current.id, expandFull: true),
-                HashView(label: '绑定记忆根', value: current.root, expandFull: true),
-                HashView(label: '操作摘要', value: current.digest, expandFull: true),
+                HashView(label: l.tr('Action ID', '操作 ID'), value: current.id, expandFull: true),
+                HashView(label: l.tr('Bound Root', '绑定记忆根'), value: current.root, expandFull: true),
+                HashView(label: l.tr('Action Digest', '操作摘要'), value: current.digest, expandFull: true),
                 if (current.txHash != null)
                   HashView(
-                    label: '回执交易哈希',
+                    label: l.tr('Receipt Tx Hash', '回执交易哈希'),
                     value: current.txHash!,
                     expandFull: true,
                   )
                 else
-                  const Text(
-                    '回执交易哈希：尚未上链（local）',
-                    style: TextStyle(fontSize: 12),
+                  Text(
+                    l.tr('Receipt Tx Hash: Not anchored yet (local)', '回执交易哈希：尚未上链（local）'),
+                    style: const TextStyle(fontSize: 12),
                   ),
                 const SizedBox(height: 12),
 
-                // memory.remember 根变化提醒
                 if (current.txHash == null && matchedSnapshot == null) ...<Widget>[
                   AppBanner(
-                    title: candidateMatches ? '需先确认匹配快照' : '原候选根已变化，禁止改绑',
+                    title: candidateMatches
+                        ? l.tr('Confirm Matching Snapshot First', '需先确认匹配快照')
+                        : l.tr('Candidate Root Changed — Rebinding Blocked', '原候选根已变化，禁止改绑'),
                     content: candidateMatches
-                        ? '该操作绑定到当前候选快照根（v${current.version}），请先确认快照上链，再锚定本条回执。'
-                        : '当前工作区已变更，与本回执绑定的根不一致。旧记录已保留且禁止改绑，如需新证据请重新执行操作。',
+                        ? l.tr(
+                            'This action is bound to candidate root v${current.version}. Confirm the snapshot on-chain first, then anchor this receipt.',
+                            '该操作绑定到当前候选快照根（v${current.version}），请先确认快照上链，再锚定本条回执。',
+                          )
+                        : l.tr(
+                            'Workspace changed and no longer matches this receipt root. Old record is preserved and cannot be rebound.',
+                            '当前工作区已变更，与本回执绑定的根不一致。旧记录已保留且禁止改绑，如需新证据请重新执行操作。',
+                          ),
                     severity: candidateMatches
                         ? AppBannerSeverity.info
                         : AppBannerSeverity.warning,
                     action: candidateMatches && policy?.canSignSnapshots == true
                         ? AppPrimaryButton(
-                            label: '先确认匹配快照',
+                            label: l.tr('Confirm Snapshot First', '先确认匹配快照'),
                             icon: AppIcons.sign(ui),
                             onPressed: () {
                               ref
@@ -343,7 +351,7 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
                         policy?.canSignSnapshots == true &&
                         policy!.canRunChainDependentAction(memory?.head))
                       AppPrimaryButton(
-                        label: '锚定此回执上链',
+                        label: l.tr('Anchor Receipt On-Chain', '锚定此回执上链'),
                         icon: AppIcons.sign(ui),
                         onPressed: () {
                           ref
@@ -357,14 +365,14 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
                       ),
                     if (policy?.canVerify == true)
                       AppPrimaryButton(
-                        label: '链上复验（/actions/verify）',
+                        label: l.tr('Verify On-Chain (/actions/verify)', '链上复验（/actions/verify）'),
                         icon: AppIcons.verify(ui),
                         loading: _busy,
                         onPressed: _verifyOnServer,
                       ),
                     if (policy?.isMock == false)
                       AppSecondaryButton(
-                        label: '获取可移植回执',
+                        label: l.tr('Load Portable Receipt', '获取可移植回执'),
                         onPressed: _busy ? null : _loadReceipt,
                       ),
                   ],
@@ -373,16 +381,15 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
             ),
           ),
 
-          // 独立回执复验卡片（POST /receipts/verify）
           if (_receipt != null) ...<Widget>[
             const SizedBox(height: 16),
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Text(
-                    '可移植回执与独立复验（POST /receipts/verify）',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  Text(
+                    l.tr('Portable Receipt & Independent Verify (POST /receipts/verify)', '可移植回执与独立复验（POST /receipts/verify）'),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
                   HashView(label: 'inputHash', value: _receipt!.inputHash),
@@ -391,20 +398,20 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
                   const SizedBox(height: 10),
                   AppTextField(
                     controller: _inputJsonController,
-                    label: '原始 input JSON（可选，例如 {"q":"出行"} 或 {"text":"..."}）',
-                    placeholder: '留空则仅核验回执本身签名，不声称已核对原文',
+                    label: l.tr('Raw input JSON (optional, e.g. {"q":"travel"} or {"text":"..."})', '原始 input JSON（可选，例如 {"q":"出行"} 或 {"text":"..."}）'),
+                    placeholder: l.tr('Leave empty to verify receipt signature only', '留空则仅核验回执本身签名，不声称已核对原文'),
                     maxLines: 3,
                   ),
                   const SizedBox(height: 8),
                   AppTextField(
                     controller: _outputJsonController,
-                    label: '原始 output JSON（可选，例如 recall 原对象或 {"changes":[...]}）',
-                    placeholder: '留空则仅核验回执本身签名',
+                    label: l.tr('Raw output JSON (optional, e.g. recall object or {"changes":[...]})', '原始 output JSON（可选，例如 recall 原对象或 {"changes":[...]}）'),
+                    placeholder: l.tr('Leave empty to verify receipt signature only', '留空则仅核验回执本身签名'),
                     maxLines: 4,
                   ),
                   const SizedBox(height: 10),
                   AppPrimaryButton(
-                    label: '独立复验回执',
+                    label: l.tr('Verify Receipt Independently', '独立复验回执'),
                     icon: AppIcons.verify(ui),
                     loading: _busy,
                     onPressed: _verifyPortableReceipt,
@@ -412,10 +419,19 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
                   if (_portableVerifyResult != null) ...<Widget>[
                     const SizedBox(height: 10),
                     AppBanner(
-                      title: '独立复验结果：${_portableVerifyResult!.status}',
+                      title: l.tr(
+                        'Independent Verification: ${_portableVerifyResult!.status}',
+                        '独立复验结果：${_portableVerifyResult!.status}',
+                      ),
                       content: _portableIncludedRawPayload
-                          ? '已同时核验链上回执签名与提供的原始 input/output 摘要。'
-                          : '仅核验了回执本身与链上签名摘要；因未提供原始输入输出，无法证明具体原文内容。',
+                          ? l.tr(
+                              'Verified both the on-chain receipt signature and the supplied raw input/output hashes.',
+                              '已同时核验链上回执签名与提供的原始 input/output 摘要。',
+                            )
+                          : l.tr(
+                              'Verified the on-chain receipt digest only; raw input/output payload was not supplied.',
+                              '仅核验了回执本身与链上签名摘要；因未提供原始输入输出，无法证明具体原文内容。',
+                            ),
                       severity: _portableVerifyResult!.status == 'verified'
                           ? AppBannerSeverity.success
                           : AppBannerSeverity.error,
@@ -426,27 +442,29 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
             ),
           ],
 
-          // ME-DA 批次与高度回读（仅 ME Hub 测试网已确认回执开放）
           if (policy?.canQueryDa == true && current.txHash != null) ...<Widget>[
             const SizedBox(height: 16),
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Text(
-                    'ME-DA 批次与区块回读（GET /actions/da）',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  Text(
+                    l.tr('ME-DA Batch & Block Verification (GET /actions/da)', 'ME-DA 批次与区块回读（GET /actions/da）'),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'ME-DA 为独立网络，不从 Hub 交易推断 DA 已发布。客户端仅查询与回读，不发起发布交易。',
-                    style: TextStyle(fontSize: 12),
+                  Text(
+                    l.tr(
+                      'ME-DA is an independent network; Hub confirmation never implies DA publication. Client queries & verifies only.',
+                      'ME-DA 为独立网络，不从 Hub 交易推断 DA 已发布。客户端仅查询与回读，不发起发布交易。',
+                    ),
+                    style: const TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 10),
                   AppTextField(
                     controller: _daHeightController,
-                    label: '指定 ME-DA 区块高度（留空仅生成最多 4 个连续版本的批次）',
-                    placeholder: '例如：2436221',
+                    label: l.tr('ME-DA Block Height (blank builds compact packet for up to 4 versions)', '指定 ME-DA 区块高度（留空仅生成最多 4 个连续版本的批次）'),
+                    placeholder: l.tr('e.g. 2436221', '例如：2436221'),
                     keyboardType: TextInputType.number,
                   ),
                   const SizedBox(height: 10),
@@ -455,11 +473,11 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
                     runSpacing: 8,
                     children: <Widget>[
                       AppSecondaryButton(
-                        label: '仅准备批次（不传高度）',
+                        label: l.tr('Prepare Batch Only', '仅准备批次（不传高度）'),
                         onPressed: _busy ? null : () => _queryDa(withHeight: false),
                       ),
                       AppPrimaryButton(
-                        label: '按高度回读核验',
+                        label: l.tr('Verify at Block Height', '按高度回读核验'),
                         icon: AppIcons.search(ui),
                         loading: _busy,
                         onPressed: () => _queryDa(withHeight: true),
@@ -468,7 +486,7 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
                   ),
                   if (_daEvidence != null) ...<Widget>[
                     const AppDivider(height: 20),
-                    _DaEvidenceView(evidence: _daEvidence!),
+                    _DaEvidenceView(locale: l, evidence: _daEvidence!),
                   ],
                 ],
               ),
@@ -481,12 +499,14 @@ class _AuditDetailPageState extends ConsumerState<AuditDetailPage> {
 }
 
 class _DaEvidenceView extends StatelessWidget {
-  const _DaEvidenceView({required this.evidence});
+  const _DaEvidenceView({required this.locale, required this.evidence});
 
+  final AppLocale locale;
   final DaEvidenceModel evidence;
 
   @override
   Widget build(BuildContext context) {
+    final l = locale;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -496,21 +516,26 @@ class _DaEvidenceView extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             switch (evidence) {
-              DaEvidencePrepared() =>
-                const StatusBadge(status: 'prepared', customLabel: '已准备（未查询高度）'),
+              DaEvidencePrepared() => StatusBadge(
+                  status: 'prepared',
+                  customLabel: l.tr('Prepared (no height queried)', '已准备（未查询高度）'),
+                ),
               DaEvidenceNotFound(:final height) => StatusBadge(
                   status: 'not_found',
-                  customLabel: '高度 $height 未找到',
+                  customLabel: l.tr('Not found at height $height', '高度 $height 未找到'),
                 ),
               DaEvidenceVerified(:final height) => StatusBadge(
                   status: 'verified',
-                  customLabel: '高度 $height 已核验发布',
+                  customLabel: l.tr('Verified at height $height', '高度 $height 已核验发布'),
                 ),
             },
             AppChip(
-              label: '版本区间：v${evidence.fromVersion} ~ v${evidence.toVersion}',
+              label: l.tr(
+                'Versions: v${evidence.fromVersion}–v${evidence.toVersion}',
+                '版本区间：v${evidence.fromVersion} ~ v${evidence.toVersion}',
+              ),
             ),
-            AppChip(label: '大小：${evidence.packet.size} B'),
+            AppChip(label: l.tr('Size: ${evidence.packet.size} B', '大小：${evidence.packet.size} B')),
           ],
         ),
         const SizedBox(height: 8),
@@ -520,24 +545,29 @@ class _DaEvidenceView extends StatelessWidget {
         if (evidence case DaEvidenceVerified(:final publication)) ...<Widget>[
           const AppDivider(height: 16),
           Text(
-            '真实 DA 发布证明（区块 #${publication.height} · 索引 ${publication.index} · Gas ${publication.gasUsed}）',
+            l.tr(
+              'Verified DA Publication (Block #${publication.height} · Index ${publication.index} · Gas ${publication.gasUsed})',
+              '真实 DA 发布证明（区块 #${publication.height} · 索引 ${publication.index} · Gas ${publication.gasUsed}）',
+            ),
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
-          HashView(label: '付款人 (signer)', value: publication.signer),
-          HashView(label: '区块哈希', value: publication.blockHash),
-          // 严格分开展示无 0x 原格式的 signedTxHash 与 blobTxHash
+          HashView(label: l.tr('Payer (signer)', '付款人 (signer)'), value: publication.signer),
+          HashView(label: l.tr('Block Hash', '区块哈希'), value: publication.blockHash),
           HashView(
-            label: 'signedTxHash（内部付款）',
+            label: l.tr('signedTxHash (inner payment)', 'signedTxHash（内部付款）'),
             value: publication.signedTxHash,
             expandFull: true,
           ),
           HashView(
-            label: 'blobTxHash（完整交易）',
+            label: l.tr('blobTxHash (full tx)', 'blobTxHash（完整交易）'),
             value: publication.blobTxHash,
             expandFull: true,
           ),
-          Text('数据来源：${publication.source}', style: const TextStyle(fontSize: 12)),
+          Text(
+            l.tr('Source: ${publication.source}', '数据来源：${publication.source}'),
+            style: const TextStyle(fontSize: 12),
+          ),
         ],
       ],
     );

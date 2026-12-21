@@ -120,6 +120,7 @@ Future<_Memory> _open(WidgetTester tester, Widget page) async {
     ProviderScope(
       overrides: [
         uiFamilyProvider.overrideWithValue(AppUiFamily.materialYou),
+        prefsStoreProvider.overrideWithValue(MemoryPrefsStore()),
         sessionControllerProvider.overrideWith(_Session.new),
         memoryControllerProvider.overrideWith(() => memory),
       ],
@@ -136,10 +137,10 @@ RememberedResult _saved() => RememberedResult.fromJson({
 });
 
 void _expectNoResult() {
-  expect(find.textContaining('已写入本地草稿'), findsNothing);
-  expect(find.text('确认快照并签名'), findsNothing);
-  expect(find.text('查看回执详情'), findsNothing);
-  expect(find.text('查看版本对比'), findsNothing);
+  expect(find.textContaining('Saved to local draft'), findsNothing);
+  expect(find.text('Confirm Snapshot & Sign'), findsNothing);
+  expect(find.text('View Receipt Details'), findsNothing);
+  expect(find.text('View Version Diff'), findsNothing);
 }
 
 void main() {
@@ -149,11 +150,11 @@ void main() {
     await tester.enterText(fields.at(0), '偏好');
     await tester.enterText(fields.at(1), '直达');
     await tester.enterText(fields.at(2), '出行');
-    await tester.tap(find.text('添加'));
+    await tester.tap(find.text('Add'));
     await tester.pump();
     await tester.tap(find.text('旅行 (n1)'));
     await tester.pump();
-    final save = find.text('保存到工作副本');
+    final save = find.text('Save to Working Copy');
     await tester.tap(save);
     await tester.tap(save);
     await tester.pump();
@@ -165,7 +166,7 @@ void main() {
     final chips = tester.widgetList<AppChip>(find.byType(AppChip));
     expect(chips.singleWhere((c) => c.label == '#出行').onDeleted, isNull);
     expect(chips.singleWhere((c) => c.label == '旅行 (n1)').onTap, isNull);
-    for (final label in ['添加', '清空全部标签', '取消']) {
+    for (final label in ['Add', 'Clear All Tags', 'Cancel']) {
       expect(
         tester
             .widget<AppSecondaryButton>(
@@ -182,7 +183,7 @@ void main() {
     expect(find.text('直达'), findsOneWidget);
     expect(find.text('#出行'), findsOneWidget);
     await tester.enterText(fields.at(1), '直达高铁');
-    await tester.tap(find.text('清空全部标签'));
+    await tester.tap(find.text('Clear All Tags'));
     await tester.pump();
     await tester.tap(find.text('旅行 (n1)'));
     await tester.pump();
@@ -200,24 +201,24 @@ void main() {
   testWidgets('同一原话再次提交立即撤下成功和签名操作，失败后可重试', (tester) async {
     final memory = await _open(tester, const RememberPage());
     await tester.enterText(find.byType(AppTextField), ' 原话 ');
-    final submit = find.text('提取并写入草稿');
+    final submit = find.text('Extract & Save to Draft');
     await tester.tap(submit);
     await tester.tap(submit);
     expect(memory.texts, [' 原话 ']);
     memory.requests.single.complete(_saved());
     await tester.pumpAndSettle();
-    expect(find.text('确认快照并签名'), findsOneWidget);
+    expect(find.text('Confirm Snapshot & Sign'), findsOneWidget);
     await tester.tap(submit);
     await tester.pump();
     _expectNoResult();
     memory.requests.last.complete(null);
     await tester.pumpAndSettle();
-    expect(find.text('操作未完成'), findsOneWidget);
+    expect(find.text('Action Not Completed'), findsOneWidget);
     _expectNoResult();
-    await tester.tap(find.text('重试'));
+    await tester.tap(find.text('Retry'));
     memory.requests.last.complete(const RememberedUnchanged());
     await tester.pumpAndSettle();
-    expect(find.text('无需更新记忆（unchanged）'), findsOneWidget);
+    expect(find.text('No memory update needed (unchanged)'), findsOneWidget);
     _expectNoResult();
   });
 
@@ -225,51 +226,54 @@ void main() {
     final memory = await _open(tester, const RememberPage());
     memory.delayRefresh = true;
     await tester.enterText(find.byType(AppTextField), '偏好');
-    final submit = find.text('提取并写入草稿');
+    final submit = find.text('Extract & Save to Draft');
     await tester.tap(submit);
     memory.requests.single.complete(_saved());
     await tester.pump();
     memory.refreshes.single.complete(false);
     await tester.pumpAndSettle();
 
-    final retry = find.text('重试刷新');
+    final retry = find.text('Retry Refresh');
     for (final succeeds in [false, true]) {
-      expect(find.text('已写入本地草稿，但工作区刷新失败'), findsOneWidget);
-      expect(find.text('查看回执详情'), findsOneWidget);
-      expect(find.text('确认快照并签名'), findsNothing);
-      expect(find.text('重试'), findsNothing);
+      expect(
+        find.text('Saved to local draft — workspace refresh failed'),
+        findsOneWidget,
+      );
+      expect(find.text('View Receipt Details'), findsOneWidget);
+      expect(find.text('Confirm Snapshot & Sign'), findsNothing);
+      expect(find.text('Retry'), findsNothing);
       await tester.tap(submit);
       await tester.tap(retry);
       await tester.tap(retry);
       await tester.pump();
       expect(memory.texts, ['偏好']);
       expect(memory.refreshes, hasLength(succeeds ? 3 : 2));
-      expect(find.text('确认快照并签名'), findsNothing);
-      expect(find.text('查看回执详情'), findsOneWidget);
+      expect(find.text('Confirm Snapshot & Sign'), findsNothing);
+      expect(find.text('View Receipt Details'), findsOneWidget);
       memory.refreshes.last.complete(succeeds);
       await tester.pumpAndSettle();
     }
     expect(retry, findsNothing);
-    expect(find.text('确认快照并签名'), findsOneWidget);
+    expect(find.text('Confirm Snapshot & Sign'), findsOneWidget);
     expect(memory.requests, hasLength(1));
   });
 
   testWidgets('输入变化清除成功结果，改回原文也不接受旧请求的签名操作', (tester) async {
     final memory = await _open(tester, const RememberPage());
     final field = find.byType(AppTextField);
-    final submit = find.text('提取并写入草稿');
+    final submit = find.text('Extract & Save to Draft');
     await tester.enterText(field, '原文');
     await tester.tap(submit);
     memory.requests.single.complete(_saved());
     await tester.pumpAndSettle();
-    expect(find.text('确认快照并签名'), findsOneWidget);
+    expect(find.text('Confirm Snapshot & Sign'), findsOneWidget);
     await tester.enterText(field, ' ');
     await tester.pump();
     _expectNoResult();
     await tester.tap(submit);
     await tester.pump();
     expect(memory.requests, hasLength(1));
-    expect(find.textContaining('不能全为空白'), findsOneWidget);
+    expect(find.textContaining('cannot be blank'), findsOneWidget);
     await tester.enterText(field, '新原话');
     await tester.pump();
     await tester.tap(submit);

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/i18n/app_locale.dart';
 import '../../shared/ui/adaptive_icons.dart';
 import '../../shared/widgets/environment_banner.dart';
 import '../ui_family.dart';
@@ -26,6 +27,7 @@ class FluentShellScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     const ui = AppUiFamily.fluent;
+    final l = ref.watch(appLocaleProvider);
 
     return fluent.NavigationView(
       pane: fluent.NavigationPane(
@@ -42,29 +44,29 @@ class FluentShellScaffold extends ConsumerWidget {
         items: <fluent.NavigationPaneItem>[
           fluent.PaneItem(
             icon: Icon(AppIcons.home(ui)),
-            title: const Text('首页'),
+            title: Text(l.tr('Home', '首页')),
             body: const SizedBox.shrink(),
           ),
           fluent.PaneItem(
             icon: Icon(AppIcons.memory(ui)),
-            title: const Text('记忆库'),
+            title: Text(l.tr('Memory', '记忆库')),
             body: const SizedBox.shrink(),
           ),
           fluent.PaneItem(
             icon: Icon(AppIcons.audit(ui)),
-            title: const Text('审计'),
+            title: Text(l.tr('Audit', '审计')),
             body: const SizedBox.shrink(),
           ),
           fluent.PaneItem(
             icon: Icon(AppIcons.profile(ui)),
-            title: const Text('我的'),
+            title: Text(l.tr('Settings', '我的')),
             body: const SizedBox.shrink(),
           ),
         ],
         footerItems: <fluent.NavigationPaneItem>[
           fluent.PaneItemAction(
             icon: Icon(AppIcons.connect(ui)),
-            title: const Text('服务连接'),
+            title: Text(l.tr('Connection', '服务连接')),
             onTap: () => context.push('/connect'),
           ),
         ],

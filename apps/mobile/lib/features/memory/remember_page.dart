@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/providers.dart';
 import '../../core/validation/input_validator.dart';
 import '../../data/models/proof_models.dart';
@@ -93,6 +94,7 @@ class _RememberPageState extends ConsumerState<RememberPage> {
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final session = ref.watch(sessionControllerProvider);
     final policy = session.policy;
     final memState = ref.watch(memoryControllerProvider);
@@ -101,15 +103,18 @@ class _RememberPageState extends ConsumerState<RememberPage> {
 
     if (policy == null || !policy.canRememberWithModel) {
       return AppPageScaffold(
-        title: '记住一句话',
+        title: l.tr('Remember Statement', '记住一句话'),
         showBack: true,
         body: AppBanner(
-          title: '当前环境不支持模型写入',
-          content: '需要后端启用 recall=model 且当前工作区可写。你仍可使用手工编辑保存笔记。',
+          title: l.tr('Model-assisted capture unavailable', '当前环境不支持模型写入'),
+          content: l.tr(
+            'Requires backend recall=model and a writable workspace. You can still save notes manually.',
+            '需要后端启用 recall=model 且当前工作区可写。你仍可使用手工编辑保存笔记。',
+          ),
           severity: AppBannerSeverity.warning,
           action: policy?.canEdit == true
               ? AppPrimaryButton(
-                  label: '改用手工编辑',
+                  label: l.tr('Edit Manually', '改用手工编辑'),
                   onPressed: () => context.push('/edit'),
                 )
               : null,
@@ -118,16 +123,21 @@ class _RememberPageState extends ConsumerState<RememberPage> {
     }
 
     return AppPageScaffold(
-      title: '记住一句话（模型提取）',
-      subtitle: '由后端模型从原话提取长期偏好并写入本地草稿',
+      title: l.tr('Remember Statement (LLM Capture)', '记住一句话（模型提取）'),
+      subtitle: l.tr(
+        'Extracts quoted long-term preferences into local draft',
+        '由后端模型从原话提取长期偏好并写入本地草稿',
+      ),
       showBack: true,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const AppBanner(
-            title: '模型数据披露提示',
-            content:
-                '提交后，本次输入的完整原话及现有笔记的标题/标签/ID 索引将发送至已配置的模型网关（不包含旧笔记正文）。请勿输入助记词、密钥或敏感凭据。模型无权自动签名上链。',
+          AppBanner(
+            title: l.tr('Model Data Disclosure', '模型数据披露提示'),
+            content: l.tr(
+              'Submitting sends your statement plus existing note titles/tags/IDs (never old note bodies) to the configured LLM gateway. Never enter keys or secrets. The model cannot sign or broadcast transactions.',
+              '提交后，本次输入的完整原话及现有笔记的标题/标签/ID 索引将发送至已配置的模型网关（不包含旧笔记正文）。请勿输入助记词、密钥或敏感凭据。模型无权自动签名上链。',
+            ),
             severity: AppBannerSeverity.info,
           ),
           const SizedBox(height: 14),
@@ -137,8 +147,11 @@ class _RememberPageState extends ConsumerState<RememberPage> {
               children: <Widget>[
                 AppTextField(
                   controller: _textController,
-                  label: '你想让 Agent 记住的话',
-                  placeholder: '例如：我写代码默认使用 TypeScript。我的常用时区是新加坡时间。',
+                  label: l.tr('What should the agent remember?', '你想让 Agent 记住的话'),
+                  placeholder: l.tr(
+                    'e.g. I use TypeScript by default. My preferred timezone is Singapore (UTC+8).',
+                    '例如：我写代码默认使用 TypeScript。我的常用时区是新加坡时间。',
+                  ),
                   minLines: 4,
                   maxLines: 8,
                   errorText: _inputError,
@@ -150,13 +163,13 @@ class _RememberPageState extends ConsumerState<RememberPage> {
                   runSpacing: 8,
                   children: <Widget>[
                     AppPrimaryButton(
-                      label: '提取并写入草稿',
+                      label: l.tr('Extract & Save to Draft', '提取并写入草稿'),
                       icon: AppIcons.spark(ui),
                       loading: _submitting || memState.isSaving,
                       onPressed: pending || _refreshing ? null : _submit,
                     ),
                     AppSecondaryButton(
-                      label: '改用手工新建',
+                      label: l.tr('Create Manually', '改用手工新建'),
                       icon: AppIcons.edit(ui),
                       onPressed: () => context.push('/edit'),
                     ),
@@ -175,9 +188,12 @@ class _RememberPageState extends ConsumerState<RememberPage> {
           if (_result != null) ...<Widget>[
             const SizedBox(height: 16),
             switch (_result!) {
-              RememberedUnchanged() => const AppBanner(
-                  title: '无需更新记忆（unchanged）',
-                  content: '模型判断本次原话不包含需要写入或修改的长期偏好，未改动草稿，也未产生签名请求。',
+              RememberedUnchanged() => AppBanner(
+                  title: l.tr('No memory update needed (unchanged)', '无需更新记忆（unchanged）'),
+                  content: l.tr(
+                    'The model determined this statement contains no durable preferences to save. Draft unchanged and no signature requested.',
+                    '模型判断本次原话不包含需要写入或修改的长期偏好，未改动草稿，也未产生签名请求。',
+                  ),
                   severity: AppBannerSeverity.info,
                 ),
               RememberedSaved(
@@ -191,20 +207,29 @@ class _RememberPageState extends ConsumerState<RememberPage> {
                     if (pending)
                       AppBanner(
                         title: refreshing
-                            ? '已写入本地草稿，正在刷新工作区'
-                            : '已写入本地草稿，但工作区刷新失败',
-                        content: '回执已保留，无需重复写入。刷新成功后可确认快照并签名。',
+                            ? l.tr('Saved to local draft — refreshing workspace', '已写入本地草稿，正在刷新工作区')
+                            : l.tr('Saved to local draft — workspace refresh failed', '已写入本地草稿，但工作区刷新失败'),
+                        content: l.tr(
+                          'Receipt preserved; do not resubmit. Confirm snapshot after refresh succeeds.',
+                          '回执已保留，无需重复写入。刷新成功后可确认快照并签名。',
+                        ),
                         severity: AppBannerSeverity.warning,
                         action: AppPrimaryButton(
-                          label: '重试刷新',
+                          label: l.tr('Retry Refresh', '重试刷新'),
                           loading: refreshing,
                           onPressed: refreshing ? null : _retryRefresh,
                         ),
                       )
                     else
                       AppBanner(
-                        title: '已写入本地草稿（共 ${changes.length} 项变更）',
-                        content: '提取有误时可前往记忆库手工修正。若要存证，请先确认对应根的快照，再锚定本次操作回执。',
+                        title: l.tr(
+                          'Saved to local draft (${changes.length} changes)',
+                          '已写入本地草稿（共 ${changes.length} 项变更）',
+                        ),
+                        content: l.tr(
+                          'You can manually edit any note in the Memory Vault. To anchor on-chain, confirm the snapshot for this root first, then anchor the action receipt.',
+                          '提取有误时可前往记忆库手工修正。若要存证，请先确认对应根的快照，再锚定本次操作回执。',
+                        ),
                         severity: AppBannerSeverity.success,
                       ),
                     const SizedBox(height: 12),
@@ -213,11 +238,11 @@ class _RememberPageState extends ConsumerState<RememberPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           HashView(
-                            label: '候选快照根（v${candidate.version}）',
+                            label: l.tr('Candidate Root (v${candidate.version})', '候选快照根（v${candidate.version}）'),
                             value: candidate.root,
                           ),
                           HashView(
-                            label: '关联操作回执 ID',
+                            label: l.tr('Action Receipt ID', '关联操作回执 ID'),
                             value: action.id,
                           ),
                           const SizedBox(height: 10),
@@ -227,7 +252,7 @@ class _RememberPageState extends ConsumerState<RememberPage> {
                             children: <Widget>[
                               if (!pending) ...<Widget>[
                                 AppPrimaryButton(
-                                  label: '确认快照并签名',
+                                  label: l.tr('Confirm Snapshot & Sign', '确认快照并签名'),
                                   icon: AppIcons.sign(ui),
                                   onPressed: () {
                                     final state = ref.read(memoryControllerProvider);
@@ -243,13 +268,13 @@ class _RememberPageState extends ConsumerState<RememberPage> {
                                   },
                                 ),
                                 AppSecondaryButton(
-                                  label: '查看版本对比',
+                                  label: l.tr('View Version Diff', '查看版本对比'),
                                   icon: AppIcons.diff(ui),
                                   onPressed: () => context.push('/diff'),
                                 ),
                               ],
                               AppSecondaryButton(
-                                label: '查看回执详情',
+                                label: l.tr('View Receipt Details', '查看回执详情'),
                                 icon: AppIcons.audit(ui),
                                 onPressed: () =>
                                     context.push('/audit/${action.id}'),

@@ -269,7 +269,7 @@ void main() {
       expect(InputValidator.isSafeExportFileId('a/b'), isFalse);
     });
 
-    test('ApiFailure 按后端 code 映射中文提示', () {
+    test('ApiFailure 按后端 code 映射默认英文提示', () {
       final conflict = ApiFailure.fromResponse(
         statusCode: 409,
         data: const <String, dynamic>{
@@ -278,7 +278,7 @@ void main() {
         },
       );
       expect(conflict.isUnsavedConflict, isTrue);
-      expect(conflict.userMessage, contains('冲突'));
+      expect(conflict.userMessage, contains('conflict'));
 
       final authErr = ApiFailure.fromResponse(
         statusCode: 401,

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/i18n/app_locale.dart';
 import '../core/providers.dart';
 
 /// 应用双 UI 家族：
@@ -62,7 +63,9 @@ final themeModeProvider =
 
 extension AppUiFamilyLabel on AppUiFamily {
   String get displayName => switch (this) {
-        AppUiFamily.fluent => 'Fluent UI（Windows / macOS 桌面端）',
-        AppUiFamily.materialYou => 'Material You（Android 移动端）',
+        AppUiFamily.fluent =>
+          tr('Fluent UI (Windows / macOS Desktop)', 'Fluent UI（Windows / macOS 桌面端）'),
+        AppUiFamily.materialYou =>
+          tr('Material You (Android Mobile)', 'Material You（Android 移动端）'),
       };
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/providers.dart';
 import '../../data/models/common_models.dart';
 import '../../shared/ui/adaptive_icons.dart';
@@ -28,6 +29,7 @@ class _MemoryListPageState extends ConsumerState<MemoryListPage> {
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final session = ref.watch(sessionControllerProvider);
     final memState = ref.watch(memoryControllerProvider);
     final policy = session.policy;
@@ -62,19 +64,22 @@ class _MemoryListPageState extends ConsumerState<MemoryListPage> {
     });
 
     return AppPageScaffold(
-      title: '记忆库',
+      title: l.tr('Memory Vault', '记忆库'),
       subtitle: memory != null
-          ? '共 ${memory.notes.length} 条笔记${memory.dirty ? ' · 含未存证草稿' : ''}'
+          ? l.tr(
+              '${memory.notes.length} notes${memory.dirty ? ' · Unanchored draft' : ''}',
+              '共 ${memory.notes.length} 条笔记${memory.dirty ? ' · 含未存证草稿' : ''}',
+            )
           : null,
       actions: <Widget>[
         AppIconButton(
           icon: AppIcons.history(ui),
-          tooltip: '历史快照',
+          tooltip: l.tr('Snapshot history', '历史快照'),
           onPressed: () => context.push('/history'),
         ),
         if (policy?.canEdit == true)
           AppPrimaryButton(
-            label: '新建',
+            label: l.tr('New', '新建'),
             icon: AppIcons.add(ui),
             onPressed: () => context.push('/edit'),
           ),
@@ -92,7 +97,7 @@ class _MemoryListPageState extends ConsumerState<MemoryListPage> {
           ],
 
           if (memState.isLoading && memory == null)
-            const AppProgress(label: '正在读取记忆库…')
+            AppProgress(label: l.tr('Loading memory vault…', '正在读取记忆库…'))
           else if (memory != null) ...<Widget>[
             // 筛选与排序条
             Row(
@@ -103,7 +108,7 @@ class _MemoryListPageState extends ConsumerState<MemoryListPage> {
                     child: Row(
                       children: <Widget>[
                         AppChip(
-                          label: '全部 (${memory.notes.length})',
+                          label: l.tr('All (${memory.notes.length})', '全部 (${memory.notes.length})'),
                           selected: _selectedTag == null,
                           onTap: () => setState(() => _selectedTag = null),
                         ),
@@ -126,13 +131,13 @@ class _MemoryListPageState extends ConsumerState<MemoryListPage> {
                 ),
                 const SizedBox(width: 12),
                 SizedBox(
-                  width: 150,
+                  width: 165,
                   child: AppDropdown<_NoteSortMode>(
                     value: _sortMode,
                     items: _NoteSortMode.values,
                     labelBuilder: (m) => m == _NoteSortMode.updatedDesc
-                        ? '按更新时间'
-                        : '按标题排序',
+                        ? l.tr('Sort by Updated', '按更新时间')
+                        : l.tr('Sort by Title', '按标题排序'),
                     onChanged: (v) {
                       if (v != null) setState(() => _sortMode = v);
                     },
@@ -143,8 +148,8 @@ class _MemoryListPageState extends ConsumerState<MemoryListPage> {
             const SizedBox(height: 14),
 
             if (displayNotes.isEmpty)
-              const AppBanner(
-                title: '当前筛选条件下暂无笔记',
+              AppBanner(
+                title: l.tr('No notes match the current filter', '当前筛选条件下暂无笔记'),
                 severity: AppBannerSeverity.info,
               )
             else
@@ -168,10 +173,12 @@ class _MemoryListPageState extends ConsumerState<MemoryListPage> {
                               ),
                             ),
                             if (changedIds.contains(note.id))
-                              const AppChip(label: '草稿已修改', selected: true),
+                              AppChip(label: l.tr('Draft Modified', '草稿已修改'), selected: true),
                             const SizedBox(width: 6),
                             AppChip(
-                              label: note.isAgentOrigin ? '模型提取' : '手工笔记',
+                              label: note.isAgentOrigin
+                                  ? l.tr('Agent Extracted', '模型提取')
+                                  : l.tr('Manual Note', '手工笔记'),
                             ),
                           ],
                         ),
@@ -191,14 +198,17 @@ class _MemoryListPageState extends ConsumerState<MemoryListPage> {
                             ...note.tags.map((t) => AppChip(label: '#$t')),
                             if (note.links.isNotEmpty)
                               Text(
-                                '关联 ${note.links.length} 条',
+                                l.tr('${note.links.length} links', '关联 ${note.links.length} 条'),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: AppColors.textSecondary(context, ui),
                                 ),
                               ),
                             Text(
-                              '更新于 ${formatLocalTime(note.updatedAt)}',
+                              l.tr(
+                                'Updated ${formatLocalTime(note.updatedAt)}',
+                                '更新于 ${formatLocalTime(note.updatedAt)}',
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: AppColors.textSecondary(context, ui),

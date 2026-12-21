@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import 'adaptive_icons.dart';
 
 /// 语义化横幅级别
@@ -676,11 +677,14 @@ class AppChip extends ConsumerWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
               ),
               if (onDeleted != null) ...<Widget>[
@@ -698,14 +702,14 @@ class AppChip extends ConsumerWidget {
 
     if (onDeleted != null) {
       return material.InputChip(
-        label: Text(label),
+        label: Text(label, overflow: TextOverflow.ellipsis),
         selected: selected,
         onPressed: onTap,
         onDeleted: onDeleted,
       );
     }
     return material.FilterChip(
-      label: Text(label),
+      label: Text(label, overflow: TextOverflow.ellipsis),
       selected: selected,
       onSelected: onTap == null ? null : (_) => onTap!(),
     );
@@ -865,10 +869,12 @@ Future<bool> showAppConfirmDialog({
   required AppUiFamily ui,
   required String title,
   required String message,
-  String confirmLabel = '确认',
-  String cancelLabel = '取消',
+  String? confirmLabel,
+  String? cancelLabel,
   bool isDanger = false,
 }) async {
+  final effectiveConfirm = confirmLabel ?? tr('Confirm', '确认');
+  final effectiveCancel = cancelLabel ?? tr('Cancel', '取消');
   if (ui == AppUiFamily.fluent) {
     final result = await fluent.showDialog<bool>(
       context: context,
@@ -878,11 +884,11 @@ Future<bool> showAppConfirmDialog({
         actions: <Widget>[
           fluent.Button(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(cancelLabel),
+            child: Text(effectiveCancel),
           ),
           fluent.FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(confirmLabel),
+            child: Text(effectiveConfirm),
           ),
         ],
       ),
@@ -898,7 +904,7 @@ Future<bool> showAppConfirmDialog({
       actions: <Widget>[
         material.TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(cancelLabel),
+          child: Text(effectiveCancel),
         ),
         material.FilledButton(
           style: isDanger
@@ -908,7 +914,7 @@ Future<bool> showAppConfirmDialog({
                 )
               : null,
           onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(confirmLabel),
+          child: Text(effectiveConfirm),
         ),
       ],
     ),

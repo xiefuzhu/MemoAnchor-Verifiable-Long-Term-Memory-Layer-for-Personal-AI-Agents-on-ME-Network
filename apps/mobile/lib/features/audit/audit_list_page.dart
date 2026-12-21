@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/providers.dart';
 import '../../shared/ui/adaptive_icons.dart';
 import '../../shared/ui/adaptive_widgets.dart';
@@ -14,38 +15,45 @@ import '../memory/memory_controller.dart';
 class AuditListPage extends ConsumerWidget {
   const AuditListPage({super.key});
 
-  String _sourceLabel(String? source) {
+  String _sourceLabel(AppLocale l, String? source) {
     return switch (source) {
-      'agent' => '后端 Agent 实际执行',
-      'reported' => '外部上报（仅证明摘要签名）',
-      _ => '来源未知',
+      'agent' => l.tr('Backend Agent Executed', '后端 Agent 实际执行'),
+      'reported' => l.tr('External Report (Digest Signed)', '外部上报（仅证明摘要签名）'),
+      _ => l.tr('Unknown Source', '来源未知'),
     };
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final policy = ref.watch(sessionControllerProvider).policy;
     final memState = ref.watch(memoryControllerProvider);
     final memory = memState.memory;
 
     return AppPageScaffold(
-      title: '操作审计与回执',
-      subtitle: '执行来源与核验状态严格分开展示',
+      title: l.tr('Action Audit & Receipts', '操作审计与回执'),
+      subtitle: l.tr(
+        'Execution origin and verification status are displayed separately',
+        '执行来源与核验状态严格分开展示',
+      ),
       actions: <Widget>[
         AppIconButton(
           icon: AppIcons.refresh(ui),
-          tooltip: '刷新审计列表',
+          tooltip: l.tr('Refresh audit list', '刷新审计列表'),
           onPressed: () =>
               ref.read(memoryControllerProvider.notifier).loadWorkspace(),
         ),
       ],
       body: memState.isLoading && memory == null
-          ? const AppProgress(label: '正在读取操作回执…')
+          ? AppProgress(label: l.tr('Loading action receipts…', '正在读取操作回执…'))
           : memory == null || memory.actions.isEmpty
-              ? const AppBanner(
-                  title: '暂无操作记录',
-                  content: '在“语义回忆”开启记录操作或通过模型写入记忆后，会在此展示可审计的操作回执。',
+              ? AppBanner(
+                  title: l.tr('No action records yet', '暂无操作记录'),
+                  content: l.tr(
+                    'Enable action recording in Recall or capture preferences via LLM to view auditable receipts here.',
+                    '在“语义回忆”开启记录操作或通过模型写入记忆后，会在此展示可审计的操作回执。',
+                  ),
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,7 +87,7 @@ class AuditListPage extends ConsumerWidget {
                                             isMock: policy?.isMock == true,
                                           ),
                                           AppChip(
-                                            label: _sourceLabel(action.source),
+                                            label: _sourceLabel(l, action.source),
                                           ),
                                         ],
                                       ),
@@ -91,14 +99,17 @@ class AuditListPage extends ConsumerWidget {
                                 Text(action.summary),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '绑定版本：v${action.version} · ${formatLocalTime(action.at)}',
+                                  l.tr(
+                                    'Bound Version: v${action.version} · ${formatLocalTime(action.at)}',
+                                    '绑定版本：v${action.version} · ${formatLocalTime(action.at)}',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: AppColors.textSecondary(context, ui),
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                HashView(label: '摘要', value: action.digest),
+                                HashView(label: l.tr('Digest', '摘要'), value: action.digest),
                               ],
                             ),
                           ),

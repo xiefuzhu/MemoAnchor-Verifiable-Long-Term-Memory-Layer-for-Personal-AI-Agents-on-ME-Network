@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/i18n/app_locale.dart';
 import '../../core/network/api_failure.dart';
 import '../../core/providers.dart';
 import '../../core/session/workspace_scope.dart';
@@ -162,10 +163,10 @@ class TransactionController extends Notifier<TransactionFlowState> {
       state = TransactionFlowState(
         step: TxFlowStep.failed,
         kind: kind,
-        error: const ApiFailure(
+        error: ApiFailure(
           code: 'READ_ONLY',
           message: 'Signing is disabled.',
-          userMessage: '当前环境不允许签名发送交易。',
+          userMessage: tr('Signing transactions is disabled in this environment.', '当前环境不允许签名发送交易。'),
         ),
       );
       return;
@@ -177,7 +178,9 @@ class TransactionController extends Notifier<TransactionFlowState> {
       kind: kind,
       actionId: actionId,
       expectedDigest: expectedDigest,
-      statusMessage: kind == 'snapshot' ? '正在准备快照交易…' : '正在准备回执锚定交易…',
+      statusMessage: kind == 'snapshot'
+          ? tr('Preparing snapshot transaction…', '正在准备快照交易…')
+          : tr('Preparing action receipt transaction…', '正在准备回执锚定交易…'),
     );
 
     try {
@@ -206,7 +209,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
             code: 'PROOF_MISMATCH',
             message: validationError,
             userMessage: validationError,
-            nextStep: '已中止发送，请核对当前工作区和后端合约配置。',
+            nextStep: tr('Send aborted. Check workspace and backend contract config.', '已中止发送，请核对当前工作区和后端合约配置。'),
           ),
         );
         return;
@@ -230,7 +233,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
       state = state.copyWith(
         step: TxFlowStep.awaitingConfirmation,
         prepared: prepared,
-        statusMessage: '请核对以下交易参数后确认发送。',
+        statusMessage: tr('Review the transaction parameters below before confirming.', '请核对以下交易参数后确认发送。'),
         clearError: true,
       );
     } on ApiFailure catch (e) {
@@ -292,7 +295,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
 
       state = state.copyWith(
         step: TxFlowStep.sending,
-        statusMessage: '正在提交交易…',
+        statusMessage: tr('Submitting transaction…', '正在提交交易…'),
         clearError: true,
       );
 
@@ -311,7 +314,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
           await ref.read(sessionControllerProvider.notifier).clearPendingOperation(key);
           state = state.copyWith(
             step: TxFlowStep.rejected,
-            statusMessage: '已取消或拒签交易，原草稿已完整保留。',
+            statusMessage: tr('Transaction cancelled or rejected. Draft preserved.', '已取消或拒签交易，原草稿已完整保留。'),
           );
           return;
         }
@@ -330,7 +333,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
       state = state.copyWith(
         step: TxFlowStep.confirming,
         txHash: txHash,
-        statusMessage: '交易已提交，正在确认上链回执…',
+        statusMessage: tr('Transaction submitted. Waiting for on-chain confirmation…', '交易已提交，正在确认上链回执…'),
       );
 
       await _confirmWithBackoff(
@@ -344,14 +347,17 @@ class TransactionController extends Notifier<TransactionFlowState> {
         await ref.read(sessionControllerProvider.notifier).clearPendingOperation(key);
         state = state.copyWith(
           step: TxFlowStep.rejected,
-          statusMessage: '已取消或拒签交易，原草稿已保留。',
+          statusMessage: tr('Transaction cancelled or rejected. Draft preserved.', '已取消或拒签交易，原草稿已保留。'),
         );
       } else {
         // 发送响应丢失或超时：保留 sending 记录，严禁自动重发，引导通过 /operation 恢复。
         state = state.copyWith(
           step: TxFlowStep.unknownRecovery,
           error: e,
-          statusMessage: '发送阶段未收到明确结果，已禁止自动重发，请点击“查询操作状态”进行恢复。',
+          statusMessage: tr(
+            'Send result unknown. Auto-resend is disabled; click "Check Operation Status" to recover.',
+            '发送阶段未收到明确结果，已禁止自动重发，请点击“查询操作状态”进行恢复。',
+          ),
         );
       }
     } finally {
@@ -377,7 +383,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
       actionId: pending.actionId,
       expectedDigest: pending.digest,
       txHash: pending.txHash,
-      statusMessage: '正在向服务端查询操作状态（GET /operation）…',
+      statusMessage: tr('Querying server operation status (GET /operation)…', '正在向服务端查询操作状态（GET /operation）…'),
     );
 
     try {
@@ -396,10 +402,13 @@ class TransactionController extends Notifier<TransactionFlowState> {
               pending.txHash!.toLowerCase() != confirmation.txHash.toLowerCase()) {
             state = state.copyWith(
               step: TxFlowStep.failed,
-              error: const ApiFailure(
+              error: ApiFailure(
                 code: 'TX_MISMATCH',
                 message: 'Stored txHash conflicts with server operation confirmation.',
-                userMessage: '本地保存的交易哈希与服务端记录冲突，已停止恢复，请核对交易记录。',
+                userMessage: tr(
+                  'Stored txHash conflicts with server record. Recovery halted; verify transaction history.',
+                  '本地保存的交易哈希与服务端记录冲突，已停止恢复，请核对交易记录。',
+                ),
               ),
             );
             return;
@@ -417,7 +426,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
                 );
             state = state.copyWith(
               txHash: confirmation.txHash,
-              statusMessage: '交易待确认，正在使用原交易哈希继续确认…',
+              statusMessage: tr('Transaction pending. Continuing confirmation with original txHash…', '交易待确认，正在使用原交易哈希继续确认…'),
             );
             await _confirmWithBackoff(
               scope: scope,
@@ -444,7 +453,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
             state = state.copyWith(
               prepared: prepared,
               txHash: effectiveHash,
-              statusMessage: '使用已保存的原交易哈希补交确认…',
+              statusMessage: tr('Confirming with saved original txHash…', '使用已保存的原交易哈希补交确认…'),
             );
             await _confirmWithBackoff(
               scope: scope,
@@ -460,7 +469,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
             state = state.copyWith(
               step: TxFlowStep.awaitingConfirmation,
               prepared: prepared,
-              statusMessage: '该操作尚未发起发送，请核对参数后确认。',
+              statusMessage: tr('Operation has not been sent yet. Review and confirm.', '该操作尚未发起发送，请核对参数后确认。'),
               clearError: true,
             );
             return;
@@ -476,8 +485,10 @@ class TransactionController extends Notifier<TransactionFlowState> {
           state = state.copyWith(
             step: TxFlowStep.unknownRecovery,
             prepared: prepared,
-            statusMessage:
-                '该操作曾发起发送但未记录交易哈希，已禁止自动重发。若使用外部钱包，请从钱包历史复制原 txHash 填入补确认；若使用本地模拟发送，请稍后重查操作状态。',
+            statusMessage: tr(
+              'Send was initiated without a recorded txHash. Auto-resend is disabled. For external wallets, paste the original txHash from wallet history; for local dev, check operation status again.',
+              '该操作曾发起发送但未记录交易哈希，已禁止自动重发。若使用外部钱包，请从钱包历史复制原 txHash 填入补确认；若使用本地模拟发送，请稍后重查操作状态。',
+            ),
           );
       }
     } on ApiFailure catch (e) {
@@ -493,12 +504,12 @@ class TransactionController extends Notifier<TransactionFlowState> {
       await ref.read(memoryControllerProvider.notifier).loadWorkspace();
       state = state.copyWith(
         refreshFailedAfterConfirm: false,
-        statusMessage: '交易已确认，工作区已同步至最新状态。',
+        statusMessage: tr('Transaction confirmed. Workspace synced to latest state.', '交易已确认，工作区已同步至最新状态。'),
       );
     } catch (_) {
       state = state.copyWith(
         refreshFailedAfterConfirm: true,
-        statusMessage: '交易已确认，但刷新工作区失败，请点击“仅重试读取”。',
+        statusMessage: tr('Transaction confirmed, but workspace refresh failed. Click "Retry Refresh Only".', '交易已确认，但刷新工作区失败，请点击“仅重试读取”。'),
       );
     }
   }
@@ -520,7 +531,7 @@ class TransactionController extends Notifier<TransactionFlowState> {
     for (var attempt = 0; attempt < 6; attempt++) {
       if (_cancelWaiting) {
         state = state.copyWith(
-          statusMessage: '已停止前台等待，交易恢复记录已保留，可随时返回继续确认。',
+          statusMessage: tr('Foreground wait stopped. Recovery record saved; resume anytime.', '已停止前台等待，交易恢复记录已保留，可随时返回继续确认。'),
         );
         return;
       }
@@ -540,7 +551,10 @@ class TransactionController extends Notifier<TransactionFlowState> {
       state = state.copyWith(
         step: TxFlowStep.confirming,
         confirmation: confirmation,
-        statusMessage: '交易正在等待出块确认（第 ${attempt + 1} 次查询）…',
+        statusMessage: tr(
+          'Waiting for block confirmation (attempt ${attempt + 1})…',
+          '交易正在等待出块确认（第 ${attempt + 1} 次查询）…',
+        ),
       );
 
       final wait = delays[attempt < delays.length ? attempt : delays.length - 1];
@@ -549,7 +563,10 @@ class TransactionController extends Notifier<TransactionFlowState> {
 
     state = state.copyWith(
       step: TxFlowStep.unknownRecovery,
-      statusMessage: '交易仍在等待链上确认，已保留恢复记录，请稍后点击“查询操作状态”继续确认。',
+      statusMessage: tr(
+        'Transaction is still pending on-chain. Recovery record saved; check operation status again shortly.',
+        '交易仍在等待链上确认，已保留恢复记录，请稍后点击“查询操作状态”继续确认。',
+      ),
     );
   }
 
@@ -574,8 +591,14 @@ class TransactionController extends Notifier<TransactionFlowState> {
       confirmation: confirmation,
       refreshFailedAfterConfirm: refreshFailed,
       statusMessage: refreshFailed
-          ? '交易已确认上链，但刷新工作区失败，请点击“仅重试读取”（勿重复签名）。'
-          : '交易已确认上链，工作区已同步至最新快照。',
+          ? tr(
+              'Transaction confirmed on-chain, but workspace refresh failed. Click "Retry Refresh Only" (do not re-sign).',
+              '交易已确认上链，但刷新工作区失败，请点击“仅重试读取”（勿重复签名）。',
+            )
+          : tr(
+              'Transaction confirmed on-chain. Workspace synced to latest snapshot.',
+              '交易已确认上链，工作区已同步至最新快照。',
+            ),
       clearError: true,
     );
   }

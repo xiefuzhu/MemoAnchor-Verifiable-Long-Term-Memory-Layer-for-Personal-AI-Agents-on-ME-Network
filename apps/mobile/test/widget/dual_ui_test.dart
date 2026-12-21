@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memo_anchor/app/app_root.dart';
 import 'package:memo_anchor/app/ui_family.dart';
+import 'package:memo_anchor/core/i18n/app_locale.dart';
 import 'package:memo_anchor/core/network/api_client.dart';
 import 'package:memo_anchor/core/providers.dart';
 import 'package:memo_anchor/core/session/kv_store.dart';
@@ -137,22 +138,22 @@ Future<void> _pumpDualUiSmoke(
   );
   await tester.pumpAndSettle();
 
-  // 1. 初始落在 /connect 连接页
-  expect(find.text('连接 MemoAnchor 服务'), findsOneWidget);
-  expect(find.text('读取 /health 并连接'), findsOneWidget);
+  // 1. 初始落在 /connect 连接页（默认英文）
+  expect(find.text('Connect to MemoAnchor Service'), findsOneWidget);
+  expect(find.text('Read /health & Connect'), findsOneWidget);
 
   // 2. 点击连接进入 /home 首页
-  final connectBtn = find.text('读取 /health 并连接');
+  final connectBtn = find.text('Read /health & Connect');
   await tester.ensureVisible(connectBtn);
   await tester.tap(connectBtn);
   await tester.pumpAndSettle();
 
-  expect(find.text('MemoAnchor 工作台'), findsOneWidget);
-  expect(find.text('2 条'), findsOneWidget);
-  expect(find.textContaining('示例模式'), findsWidgets);
+  expect(find.text('MemoAnchor Workspace'), findsOneWidget);
+  expect(find.text('2 notes'), findsOneWidget);
+  expect(find.textContaining('Sample Mode'), findsWidgets);
 
-  // 3. 切换四个常驻导航入口：记忆库 -> 笔记详情 -> 返回 -> 审计 -> 我的
-  await tester.tap(find.text('记忆库').first);
+  // 3. 切换四个常驻导航入口：Memory -> 笔记详情 -> 返回 -> Audit -> Settings
+  await tester.tap(find.text('Memory').first);
   await tester.pumpAndSettle();
   expect(find.text('旅行偏好'), findsOneWidget);
   expect(find.text('杭州项目'), findsOneWidget);
@@ -160,17 +161,17 @@ Future<void> _pumpDualUiSmoke(
   await tester.ensureVisible(find.text('杭州项目'));
   await tester.tap(find.text('杭州项目'));
   await tester.pumpAndSettle();
-  expect(find.text('关联笔记（1）'), findsOneWidget);
+  expect(find.text('Linked Notes (1)'), findsOneWidget);
   await tester.tap(find.byIcon(AppIcons.back(uiFamily)).first);
   await tester.pumpAndSettle();
 
-  await tester.tap(find.text('审计').first);
+  await tester.tap(find.text('Audit').first);
   await tester.pumpAndSettle();
   expect(find.text('travel.plan'), findsOneWidget);
 
-  await tester.tap(find.text('我的').first);
+  await tester.tap(find.text('Settings').first);
   await tester.pumpAndSettle();
-  expect(find.text('我的与环境设置'), findsOneWidget);
+  expect(find.text('Profile & Settings'), findsOneWidget);
   expect(find.textContaining(uiFamily.displayName), findsWidgets);
 }
 
@@ -213,5 +214,63 @@ void main() {
       surfaceSize: const Size(900, 700),
       themeMode: AppThemeMode.dark,
     );
+  });
+
+  testWidgets('默认使用英文，连接页与设置页均可实时切换中英文并持久化', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() {
+      AppLocaleState.current = AppLocale.en;
+    });
+
+    final dio = Dio()..httpClientAdapter = _FixtureHttpAdapter();
+    final prefs = MemoryPrefsStore();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <dynamic>[
+          uiFamilyProvider.overrideWithValue(AppUiFamily.fluent),
+          prefsStoreProvider.overrideWithValue(prefs),
+          secureKvStoreProvider.overrideWithValue(MemorySecureKvStore()),
+          apiClientProvider.overrideWithValue(
+            ApiClient(baseUrl: 'http://127.0.0.1:8787', dio: dio),
+          ),
+        ].cast(),
+        child: const MemoAnchorApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 默认英文
+    expect(find.text('Connect to MemoAnchor Service'), findsOneWidget);
+    expect(find.text('中文'), findsOneWidget);
+
+    // 连接页一键切到中文
+    await tester.tap(find.text('中文'));
+    await tester.pumpAndSettle();
+    expect(find.text('连接 MemoAnchor 服务'), findsOneWidget);
+    expect(prefs.getString('memoanchor.app_locale'), 'zh');
+
+    // 进入工作台并检查中文导航，再进入设置页切换回英文
+    await tester.tap(find.text('读取 /health 并连接'));
+    await tester.pumpAndSettle();
+    expect(find.text('MemoAnchor 工作台'), findsOneWidget);
+
+    await tester.tap(find.text('我的').first);
+    await tester.pumpAndSettle();
+    expect(find.text('我的与环境设置'), findsOneWidget);
+
+    // 打开语言下拉框切回 English
+    final langDropdown = find.text('简体中文');
+    await tester.ensureVisible(langDropdown);
+    await tester.tap(langDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profile & Settings'), findsOneWidget);
+    expect(prefs.getString('memoanchor.app_locale'), 'en');
   });
 }

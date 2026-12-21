@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/i18n/app_locale.dart';
 import '../../core/network/api_failure.dart';
 import '../../core/providers.dart';
 import '../../data/models/auth_models.dart';
@@ -116,7 +117,7 @@ class AuthController extends Notifier<AuthFlowState> {
       isBusy: true,
       clearError: true,
       clearPassStart: true,
-      statusMessage: '正在向后端申请一次性授权码…',
+      statusMessage: tr('Requesting one-time auth code from backend…', '正在向后端申请一次性授权码…'),
     );
 
     try {
@@ -128,7 +129,10 @@ class AuthController extends Notifier<AuthFlowState> {
         passStatus: PassFlowStatus.pending,
         passStart: start,
         isBusy: false,
-        statusMessage: '已生成授权码，等待确认授权（每 2 秒自动检查状态）…',
+        statusMessage: tr(
+          'Auth code issued. Waiting for approval (polling every 2s)…',
+          '已生成授权码，等待确认授权（每 2 秒自动检查状态）…',
+        ),
       );
       _scheduleNextPoll(gen, pollInterval);
     } on ApiFailure catch (e) {
@@ -151,7 +155,7 @@ class AuthController extends Notifier<AuthFlowState> {
     state = state.copyWith(
       isBusy: true,
       clearError: true,
-      statusMessage: '正在提交沙盒决定：$decision…',
+      statusMessage: tr('Submitting sandbox decision: $decision…', '正在提交沙盒决定：$decision…'),
     );
 
     try {
@@ -183,7 +187,7 @@ class AuthController extends Notifier<AuthFlowState> {
       stopPolling();
       state = state.copyWith(
         passStatus: PassFlowStatus.expired,
-        statusMessage: '授权码已过期，请重新申请。',
+        statusMessage: tr('Authorization code expired. Please request a new one.', '授权码已过期，请重新申请。'),
       );
       return;
     }
@@ -203,7 +207,7 @@ class AuthController extends Notifier<AuthFlowState> {
           stopPolling();
           state = state.copyWith(
             passStatus: PassFlowStatus.approved,
-            statusMessage: '授权成功，正在进入工作区。',
+            statusMessage: tr('Authorization approved. Entering workspace…', '授权成功，正在进入工作区。'),
             clearError: true,
           );
           await ref.read(sessionControllerProvider.notifier).applyLogin(login);
@@ -211,26 +215,29 @@ class AuthController extends Notifier<AuthFlowState> {
           if (status == 'pending') {
             state = state.copyWith(
               passStatus: PassFlowStatus.pending,
-              statusMessage: '等待授权确认中…',
+              statusMessage: tr('Waiting for authorization approval…', '等待授权确认中…'),
             );
             _scheduleNextPoll(gen, pollInterval);
           } else if (status == 'cancelled') {
             stopPolling();
             state = state.copyWith(
               passStatus: PassFlowStatus.cancelled,
-              statusMessage: '用户已取消本次授权，未建立会话。',
+              statusMessage: tr('Authorization cancelled by user. No session created.', '用户已取消本次授权，未建立会话。'),
             );
           } else if (status == 'denied') {
             stopPolling();
             state = state.copyWith(
               passStatus: PassFlowStatus.denied,
-              statusMessage: '授权地址与目标工作区不匹配，请核对钱包地址后重试。',
+              statusMessage: tr(
+                'Authorized address does not match target workspace. Verify wallet and retry.',
+                '授权地址与目标工作区不匹配，请核对钱包地址后重试。',
+              ),
             );
           } else {
             stopPolling();
             state = state.copyWith(
               passStatus: PassFlowStatus.expired,
-              statusMessage: '授权码已过期，请重新发起授权。',
+              statusMessage: tr('Authorization code expired. Please restart login.', '授权码已过期，请重新发起授权。'),
             );
           }
       }
@@ -265,7 +272,7 @@ class AuthController extends Notifier<AuthFlowState> {
       isBusy: true,
       clearError: true,
       clearChallenge: true,
-      statusMessage: '正在生成钱包登录挑战…',
+      statusMessage: tr('Generating wallet login challenge…', '正在生成钱包登录挑战…'),
     );
     try {
       final repo = ref.read(authRepositoryProvider);
@@ -276,7 +283,10 @@ class AuthController extends Notifier<AuthFlowState> {
       state = state.copyWith(
         challenge: challenge,
         isBusy: false,
-        statusMessage: '请核对链 ID、合约与地址后，在钱包完成 personal_sign 签名。',
+        statusMessage: tr(
+          'Verify chain ID, contract, and address, then sign with personal_sign in your wallet.',
+          '请核对链 ID、合约与地址后，在钱包完成 personal_sign 签名。',
+        ),
       );
     } on ApiFailure catch (e) {
       state = state.copyWith(isBusy: false, error: e, clearMessage: true);
@@ -290,7 +300,7 @@ class AuthController extends Notifier<AuthFlowState> {
     state = state.copyWith(
       isBusy: true,
       clearError: true,
-      statusMessage: '正在核验钱包签名…',
+      statusMessage: tr('Verifying wallet signature…', '正在核验钱包签名…'),
     );
     try {
       final repo = ref.read(authRepositoryProvider);
@@ -304,7 +314,7 @@ class AuthController extends Notifier<AuthFlowState> {
       state = state.copyWith(
         isBusy: false,
         clearChallenge: true,
-        statusMessage: '钱包签名验证通过。',
+        statusMessage: tr('Wallet signature verified.', '钱包签名验证通过。'),
       );
       return true;
     } on ApiFailure catch (e) {

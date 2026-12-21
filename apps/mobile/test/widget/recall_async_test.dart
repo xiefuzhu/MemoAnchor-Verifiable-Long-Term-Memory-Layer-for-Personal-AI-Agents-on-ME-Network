@@ -7,6 +7,7 @@ import 'package:memo_anchor/app/ui_family.dart';
 import 'package:memo_anchor/core/network/api_failure.dart';
 import 'package:memo_anchor/core/providers.dart';
 import 'package:memo_anchor/core/session/capability_policy.dart';
+import 'package:memo_anchor/core/session/kv_store.dart';
 import 'package:memo_anchor/core/session/session_controller.dart';
 import 'package:memo_anchor/core/session/workspace_scope.dart';
 import 'package:memo_anchor/data/models/common_models.dart';
@@ -141,6 +142,7 @@ Future<_Repositories> _pump(WidgetTester tester, _Memory memory) async {
     ProviderScope(
       overrides: [
         uiFamilyProvider.overrideWithValue(AppUiFamily.materialYou),
+        prefsStoreProvider.overrideWithValue(MemoryPrefsStore()),
         sessionControllerProvider.overrideWithBuild(
           (ref, notifier) => SessionState(
             baseUrl: 'http://localhost',
@@ -167,7 +169,7 @@ Future<_Repositories> _search(WidgetTester tester, List<int> versions) async {
   final repo = await _pump(tester, _Memory());
   await tester.tap(find.byType(material.Switch).last);
   await tester.pumpAndSettle();
-  await tester.tap(find.text('只读检索'));
+  await tester.tap(find.text('Read-Only Search'));
   repo.searches.single.complete(_hits(versions));
   await tester.pumpAndSettle();
   return repo;
@@ -176,44 +178,44 @@ Future<_Repositories> _search(WidgetTester tester, List<int> versions) async {
 void main() {
   testWidgets('同一 noteId 的两个版本独立核验，逆序返回互不覆盖', (tester) async {
     final repo = await _search(tester, [1, 2]);
-    final verify = find.text('独立核验此条');
+    final verify = find.text('Verify Note Independently');
     await tester.tap(verify.first);
     await tester.tap(verify.last);
     expect(repo.submitted, [(1, '正文1'), (2, '正文2')]);
     repo.finish(1, 'current');
     await tester.pumpAndSettle();
-    expect(find.text('当前已核验'), findsOneWidget);
+    expect(find.text('Verified Current'), findsOneWidget);
     repo.finish(0, 'historical');
     await tester.pumpAndSettle();
-    expect(find.text('历史完整（存在新版）'), findsOneWidget);
-    expect(find.text('当前已核验'), findsOneWidget);
+    expect(find.text('Historical Intact (Newer Exists)'), findsOneWidget);
+    expect(find.text('Verified Current'), findsOneWidget);
   });
 
   testWidgets('篡改核验只显示最新响应，原件独立返回', (tester) async {
     final repo = await _search(tester, [1]);
-    final tamper = find.text('篡改副本演练（追加空格）');
+    final tamper = find.text('Simulate Tamper (+1 Space)');
     await tester.tap(tamper);
     await tester.tap(tamper);
-    await tester.tap(find.text('独立核验此条'));
+    await tester.tap(find.text('Verify Note Independently'));
     expect(repo.submitted, [(1, '正文1 '), (1, '正文1 '), (1, '正文1')]);
     repo.finish(1, 'mismatch');
     repo.finish(2, 'current');
     await tester.pumpAndSettle();
     repo.finish(0, 'unavailable');
     await tester.pumpAndSettle();
-    expect(find.text('篡改副本核验：mismatch'), findsOneWidget);
-    expect(find.text('当前已核验'), findsOneWidget);
+    expect(find.text('Tampered Copy Check: mismatch'), findsOneWidget);
+    expect(find.text('Verified Current'), findsOneWidget);
   });
 
   testWidgets('新搜索立即移除旧结果，旧按钮、成功和错误回调均失效', (tester) async {
     final repo = await _search(tester, [1]);
-    final verify = find.text('独立核验此条');
+    final verify = find.text('Verify Note Independently');
     final oldButton = tester.widget<AppPrimaryButton>(
-      find.widgetWithText(AppPrimaryButton, '独立核验此条'),
+      find.widgetWithText(AppPrimaryButton, 'Verify Note Independently'),
     );
     await tester.tap(verify);
-    await tester.tap(find.text('篡改副本演练（追加空格）'));
-    await tester.tap(find.text('只读检索'));
+    await tester.tap(find.text('Simulate Tamper (+1 Space)'));
+    await tester.tap(find.text('Read-Only Search'));
     oldButton.onPressed!();
     await tester.pump();
     expect(verify, findsNothing);
@@ -227,7 +229,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('原件核验结果：'), findsNothing);
+    expect(find.text('Original Note Check: '), findsNothing);
     expect(find.text('过期错误'), findsNothing);
   });
 
@@ -236,10 +238,10 @@ void main() {
     await _pump(tester, memory);
     await tester.tap(find.byType(material.Switch).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('执行并记录操作'));
+    await tester.tap(find.text('Run & Record Action'));
     await tester.pumpAndSettle();
-    final anchor = find.text('锚定此回执');
-    expect(find.text('查看回执详情'), findsOneWidget);
+    final anchor = find.text('Anchor Receipt');
+    expect(find.text('View Receipt Details'), findsOneWidget);
     expect(anchor, findsNothing);
     const signed = {
       'version': 2,
@@ -256,7 +258,7 @@ void main() {
       memory.updateSnapshots([invalid]);
       await tester.pumpAndSettle();
       expect(anchor, findsNothing);
-      expect(find.text('查看回执详情'), findsOneWidget);
+      expect(find.text('View Receipt Details'), findsOneWidget);
     }
     const local = {
       'id': 'receipt',
@@ -279,18 +281,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(anchor, findsOneWidget);
     final staleButton = tester.widget<AppPrimaryButton>(
-      find.widgetWithText(AppPrimaryButton, '锚定此回执'),
+      find.widgetWithText(AppPrimaryButton, 'Anchor Receipt'),
     );
     memory.failRefresh();
     staleButton.onPressed!();
     await tester.pumpAndSettle();
     expect(anchor, findsNothing);
-    expect(find.text('查看回执详情'), findsOneWidget);
+    expect(find.text('View Receipt Details'), findsOneWidget);
     memory.updateSnapshots([signed], actions: [local]);
     await tester.pumpAndSettle();
     expect(anchor, findsOneWidget);
     final oldButton = tester.widget<AppPrimaryButton>(
-      find.widgetWithText(AppPrimaryButton, '锚定此回执'),
+      find.widgetWithText(AppPrimaryButton, 'Anchor Receipt'),
     );
     expect(oldButton.onPressed, isNotNull);
 
@@ -305,8 +307,8 @@ void main() {
     oldButton.onPressed!();
     await tester.pumpAndSettle();
     expect(anchor, findsNothing);
-    expect(find.text('查看回执详情'), findsOneWidget);
-    expect(find.textContaining('仅本机记录（local）'), findsNothing);
+    expect(find.text('View Receipt Details'), findsOneWidget);
+    expect(find.textContaining('stored locally (local)'), findsNothing);
     oldButton.onPressed!();
     expect(tester.takeException(), isNull);
   });

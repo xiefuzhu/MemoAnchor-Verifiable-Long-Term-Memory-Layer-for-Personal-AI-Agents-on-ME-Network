@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../../core/network/api_failure.dart';
 import '../../core/providers.dart';
 import '../../core/validation/input_validator.dart';
@@ -147,23 +148,36 @@ class _RecallPageState extends ConsumerState<RecallPage> {
     final confirmed = await showAppConfirmDialog(
       context: context,
       ui: ui,
-      title: '分享单条证明前请确认披露范围',
-      message: '分享该单条包含证明将披露以下内容：\n'
-          '• 笔记标题：${hit.note.title}\n'
-          '• 笔记正文原文\n'
-          '• 标签（${hit.note.tags.length} 个）、关联 ID（${hit.note.links.length} 个）与更新时间\n'
-          '• 所属版本 v${hit.version} 的 Merkle 路径（不包含其他笔记正文）\n\n'
-          '注意：单条证明仅证明该笔记属于对应签名版本，不能证明事实本身正确。',
-      confirmLabel: '确认披露并查看材料',
-      cancelLabel: '取消',
+      title: tr('Review Disclosure Scope Before Sharing', '分享单条证明前请确认披露范围'),
+      message: tr(
+        'Sharing this single-note inclusion proof discloses:\n'
+            '• Note title: ${hit.note.title}\n'
+            '• Full note body text\n'
+            '• Tags (${hit.note.tags.length}), linked IDs (${hit.note.links.length}), and timestamp\n'
+            '• Merkle path for signed v${hit.version} (no other note bodies included)\n\n'
+            'Note: A single-note proof verifies inclusion in the signed version, not factual truth.',
+        '分享该单条包含证明将披露以下内容：\n'
+            '• 笔记标题：${hit.note.title}\n'
+            '• 笔记正文原文\n'
+            '• 标签（${hit.note.tags.length} 个）、关联 ID（${hit.note.links.length} 个）与更新时间\n'
+            '• 所属版本 v${hit.version} 的 Merkle 路径（不包含其他笔记正文）\n\n'
+            '注意：单条证明仅证明该笔记属于对应签名版本，不能证明事实本身正确。',
+      ),
+      confirmLabel: tr('Confirm & View Proof', '确认披露并查看材料'),
+      cancelLabel: tr('Cancel', '取消'),
     );
     if (!confirmed || !mounted) return;
-    showAppToast(context, ui, '证明材料已在下方展开，可逐项复制哈希核验。');
+    showAppToast(
+      context,
+      ui,
+      tr('Proof details are shown below; copy hashes to verify independently.', '证明材料已在下方展开，可逐项复制哈希核验。'),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final session = ref.watch(sessionControllerProvider);
     final policy = session.policy;
     final workspace = ref.watch(memoryControllerProvider);
@@ -195,8 +209,11 @@ class _RecallPageState extends ConsumerState<RecallPage> {
         policy.canRunChainDependentAction(memory?.head);
 
     return AppPageScaffold(
-      title: '语义回忆与单条证明',
-      subtitle: '区分只读检索与生成审计回执的操作',
+      title: l.tr('Recall & Single-Note Proofs', '语义回忆与单条证明'),
+      subtitle: l.tr(
+        'Distinguishes read-only search from audited agent actions',
+        '区分只读检索与生成审计回执的操作',
+      ),
       showBack: true,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -207,16 +224,19 @@ class _RecallPageState extends ConsumerState<RecallPage> {
               children: <Widget>[
                 AppTextField(
                   controller: _queryController,
-                  label: '输入检索问题',
-                  placeholder: '例如：我出行时的交通偏好',
+                  label: l.tr('Search Query', '输入检索问题'),
+                  placeholder: l.tr('e.g. What are my travel preferences?', '例如：我出行时的交通偏好'),
                   errorText: _queryError,
                   onSubmitted: (_) => _execute(),
                 ),
                 const SizedBox(height: 12),
                 if (canRecord)
                   AppSwitchTile(
-                    title: '记录为一次 Agent 操作（POST /agent/run）',
-                    subtitle: '开启后会生成一条待锚定的本机操作回执，不创建记忆笔记；关闭则执行只读 GET /recall。',
+                    title: l.tr('Record as Agent Action (POST /agent/run)', '记录为一次 Agent 操作（POST /agent/run）'),
+                    subtitle: l.tr(
+                      'Creates a local action receipt ready to anchor (does not write notes); off runs read-only GET /recall.',
+                      '开启后会生成一条待锚定的本机操作回执，不创建记忆笔记；关闭则执行只读 GET /recall。',
+                    ),
                     value: _recordAction,
                     onChanged: (v) => setState(() {
                       _recordAction = v;
@@ -226,29 +246,36 @@ class _RecallPageState extends ConsumerState<RecallPage> {
                 const SizedBox(height: 8),
                 if (policy?.isMock == false)
                   AppSwitchTile(
-                    title: '附带单条 Merkle 包含证明（includeProof）',
-                    subtitle: '仅支持已签名版本。若当前有草稿，请改用只读模式并显式选择已签名历史版本。',
+                    title: l.tr('Include Single-Note Merkle Proof (includeProof)', '附带单条 Merkle 包含证明（includeProof）'),
+                    subtitle: l.tr(
+                      'Supported on signed versions only. If a draft exists, use read-only mode and pick a signed version.',
+                      '仅支持已签名版本。若当前有草稿，请改用只读模式并显式选择已签名历史版本。',
+                    ),
                     value: _includeProof,
                     onChanged: (v) => setState(() => _includeProof = v),
                   ),
                 if (!_recordAction && snapshots.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 10),
                   AppDropdown<int?>(
-                    label: '检索目标版本',
+                    label: l.tr('Target Version', '检索目标版本'),
                     value: _selectedVersion,
                     items: <int?>[
                       null,
                       ...snapshots.map((s) => s.version),
                     ],
                     labelBuilder: (v) => v == null
-                        ? (memory?.dirty == true ? '当前工作副本（含草稿）' : '当前最新版本')
-                        : '已签名历史版本 v$v',
+                        ? (memory?.dirty == true
+                            ? l.tr('Current Working Copy (with draft)', '当前工作副本（含草稿）')
+                            : l.tr('Current Latest Version', '当前最新版本'))
+                        : l.tr('Signed Historical v$v', '已签名历史版本 v$v'),
                     onChanged: (v) => setState(() => _selectedVersion = v),
                   ),
                 ],
                 const SizedBox(height: 14),
                 AppPrimaryButton(
-                  label: _recordAction ? '执行并记录操作' : '只读检索',
+                  label: _recordAction
+                      ? l.tr('Run & Record Action', '执行并记录操作')
+                      : l.tr('Read-Only Search', '只读检索'),
                   icon: AppIcons.search(ui),
                   loading: _loading,
                   onPressed: _execute,
@@ -265,22 +292,27 @@ class _RecallPageState extends ConsumerState<RecallPage> {
           if (action != null) ...<Widget>[
             const SizedBox(height: 14),
             AppBanner(
-              title: '已生成操作回执（${action.tool}）',
+              title: l.tr('Action Receipt Created (${action.tool})', '已生成操作回执（${action.tool}）'),
               content: !hasSignedSnapshot
-                  ? '尚无版本和根均匹配的已签名快照，请先查看回执详情。'
+                  ? l.tr(
+                      'No signed snapshot matches this version and root yet. Inspect receipt details first.',
+                      '尚无版本和根均匹配的已签名快照，请先查看回执详情。',
+                    )
                   : canAnchor
-                      ? '当前状态为仅本机记录（local），可前往锚定上链并在审计页复验。'
-                      : '可在审计页查看回执状态。',
+                      ? l.tr(
+                          'Currently stored locally (local). Anchor on-chain to verify in Audit.',
+                          '当前状态为仅本机记录（local），可前往锚定上链并在审计页复验。',
+                        )
+                      : l.tr('View receipt status in Audit.', '可在审计页查看回执状态。'),
               severity: AppBannerSeverity.success,
               action: Wrap(
                 spacing: 8,
                 children: <Widget>[
                   if (canAnchor)
                     AppPrimaryButton(
-                      label: '锚定此回执',
+                      label: l.tr('Anchor Receipt', '锚定此回执'),
                       icon: AppIcons.sign(ui),
                       onPressed: () {
-                        // 工作区可能已刷新，但旧按钮尚未随下一帧移除。
                         if (!mounted ||
                             _recordedAction != recorded ||
                             ref.read(memoryControllerProvider) != workspace ||
@@ -297,7 +329,7 @@ class _RecallPageState extends ConsumerState<RecallPage> {
                       },
                     ),
                   AppSecondaryButton(
-                    label: '查看回执详情',
+                    label: l.tr('View Receipt Details', '查看回执详情'),
                     onPressed: () => context.push('/audit/${action.id}'),
                   ),
                 ],
@@ -313,24 +345,29 @@ class _RecallPageState extends ConsumerState<RecallPage> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
                 Text(
-                  '命中结果（${_recall!.hits.length} 条）',
+                  l.tr('Matched Notes (${_recall!.hits.length})', '命中结果（${_recall!.hits.length} 条）'),
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 AppChip(
-                  label: _recall!.mode == 'model' ? '模型语义检索' : '本地文本检索',
+                  label: _recall!.mode == 'model'
+                      ? l.tr('Model Semantic Recall', '模型语义检索')
+                      : l.tr('Local Text Recall', '本地文本检索'),
                 ),
                 if (policy?.isMock == true)
-                  const AppChip(label: '示例固定返回（不代表检索质量）'),
+                  AppChip(label: l.tr('Static Sample Result', '示例固定返回（不代表检索质量）')),
               ],
             ),
             const SizedBox(height: 10),
             if (_recall!.hits.isEmpty)
-              const AppBanner(
-                title: '未命中相关笔记',
-                content: '无匹配属于正常结果，可尝试更换关键词或检查目标版本。',
+              AppBanner(
+                title: l.tr('No matching notes found', '未命中相关笔记'),
+                content: l.tr(
+                  'An empty result is normal. Try another keyword or target version.',
+                  '无匹配属于正常结果，可尝试更换关键词或检查目标版本。',
+                ),
                 severity: AppBannerSeverity.info,
               )
             else
@@ -357,15 +394,15 @@ class _RecallPageState extends ConsumerState<RecallPage> {
                             StatusBadge(
                               status: hit.version == null ? 'draft' : 'current',
                               customLabel: hit.version == null
-                                  ? '来源：草稿'
-                                  : '来源：v${hit.version}',
+                                  ? l.tr('Source: Draft', '来源：草稿')
+                                  : l.tr('Source: v${hit.version}', '来源：v${hit.version}'),
                               isMock: policy?.isMock == true,
                             ),
                           ],
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '命中理由：${hit.reason}',
+                          l.tr('Match reason: ${hit.reason}', '命中理由：${hit.reason}'),
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.accent(context, ui),
@@ -376,18 +413,21 @@ class _RecallPageState extends ConsumerState<RecallPage> {
                         Text(hit.note.body),
                         if (hit.proof != null) ...<Widget>[
                           const AppDivider(height: 20),
-                          const Text(
-                            '单条 Merkle 包含证明',
-                            style: TextStyle(
+                          Text(
+                            l.tr('Single-Note Merkle Inclusion Proof', '单条 Merkle 包含证明'),
+                            style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(height: 4),
-                          HashView(label: '版本根', value: hit.proof!.root),
-                          HashView(label: '交易哈希', value: hit.proof!.txHash),
+                          HashView(label: l.tr('Version Root', '版本根'), value: hit.proof!.root),
+                          HashView(label: l.tr('Tx Hash', '交易哈希'), value: hit.proof!.txHash),
                           Text(
-                            '叶子索引：${hit.proof!.leafIndex} · 兄弟节点：${hit.proof!.siblings.length} 个',
+                            l.tr(
+                              'Leaf Index: ${hit.proof!.leafIndex} · Siblings: ${hit.proof!.siblings.length}',
+                              '叶子索引：${hit.proof!.leafIndex} · 兄弟节点：${hit.proof!.siblings.length} 个',
+                            ),
                             style: TextStyle(
                               fontSize: 12,
                               color: AppColors.textSecondary(context, ui),
@@ -399,18 +439,18 @@ class _RecallPageState extends ConsumerState<RecallPage> {
                             runSpacing: 8,
                             children: <Widget>[
                               AppPrimaryButton(
-                                label: '独立核验此条',
+                                label: l.tr('Verify Note Independently', '独立核验此条'),
                                 icon: AppIcons.verify(ui),
                                 onPressed: () => _verifySingleHit(hit),
                               ),
                               AppDangerButton(
-                                label: '篡改副本演练（追加空格）',
+                                label: l.tr('Simulate Tamper (+1 Space)', '篡改副本演练（追加空格）'),
                                 icon: AppIcons.warning(ui),
                                 onPressed: () =>
                                     _verifySingleHit(hit, tamper: true),
                               ),
                               AppSecondaryButton(
-                                label: '分享证明说明',
+                                label: l.tr('Share Proof Guide', '分享证明说明'),
                                 onPressed: () => _confirmShareProof(hit),
                               ),
                             ],
@@ -419,7 +459,7 @@ class _RecallPageState extends ConsumerState<RecallPage> {
                             const SizedBox(height: 8),
                             Row(
                               children: <Widget>[
-                                const Text('原件核验结果：'),
+                                Text(l.tr('Original Note Check: ', '原件核验结果：')),
                                 StatusBadge(status: verResult.status),
                               ],
                             ),
@@ -427,10 +467,19 @@ class _RecallPageState extends ConsumerState<RecallPage> {
                           if (tamperResult != null) ...<Widget>[
                             const SizedBox(height: 8),
                             AppBanner(
-                              title: '篡改副本核验：${tamperResult.status}',
+                              title: l.tr(
+                                'Tampered Copy Check: ${tamperResult.status}',
+                                '篡改副本核验：${tamperResult.status}',
+                              ),
                               content: tamperResult.status == 'mismatch'
-                                  ? '仅在深拷贝副本正文追加一个空格即触发不符告警，原件未被修改。'
-                                  : '返回状态：${tamperResult.status}',
+                                  ? l.tr(
+                                      'Appending a single space to a deep copy triggered a mismatch alert. Original archive untouched.',
+                                      '仅在深拷贝副本正文追加一个空格即触发不符告警，原件未被修改。',
+                                    )
+                                  : l.tr(
+                                      'Returned status: ${tamperResult.status}',
+                                      '返回状态：${tamperResult.status}',
+                                    ),
                               severity: tamperResult.status == 'mismatch'
                                   ? AppBannerSeverity.error
                                   : AppBannerSeverity.warning,

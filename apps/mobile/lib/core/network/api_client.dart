@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../i18n/app_locale.dart';
 import 'api_failure.dart';
 
 /// 认证上下文快照，用于定向注入 Authorization Header。
@@ -131,10 +132,10 @@ class ApiClient {
     Duration? receiveTimeout,
   }) async {
     if (_baseUrl.isEmpty) {
-      throw const ApiFailure(
+      throw ApiFailure(
         code: 'INVALID_REQUEST',
         message: 'Empty API base URL.',
-        userMessage: '请先填写有效的后端服务地址。',
+        userMessage: tr('Please enter a valid backend API URL first.', '请先填写有效的后端服务地址。'),
       );
     }
 
@@ -170,10 +171,10 @@ class ApiClient {
       );
 
       if (requestEpoch != _epoch) {
-        throw const ApiFailure(
+        throw ApiFailure(
           code: 'CANCELLED',
           message: 'Stale response discarded.',
-          userMessage: '已忽略过期工作区的返回数据。',
+          userMessage: tr('Discarded response from stale workspace.', '已忽略过期工作区的返回数据。'),
           isCancelled: true,
         );
       }
@@ -187,10 +188,10 @@ class ApiClient {
           (dynamic k, dynamic v) => MapEntry<String, dynamic>(k.toString(), v),
         );
       }
-      throw const ApiFailure(
+      throw ApiFailure(
         code: 'INVALID_RESPONSE',
         message: 'Unexpected response payload.',
-        userMessage: '服务端返回了非预期的响应格式。',
+        userMessage: tr('Server returned an unexpected response format.', '服务端返回了非预期的响应格式。'),
       );
     } on DioException catch (e) {
       final failure = ApiFailure.fromDioException(e);

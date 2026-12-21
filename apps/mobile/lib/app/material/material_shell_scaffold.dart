@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/i18n/app_locale.dart';
 import '../../shared/ui/adaptive_icons.dart';
 import '../../shared/widgets/environment_banner.dart';
 import '../ui_family.dart';
@@ -25,6 +26,7 @@ class MaterialShellScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     const ui = AppUiFamily.materialYou;
+    final l = ref.watch(appLocaleProvider);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -52,19 +54,19 @@ class MaterialShellScaffold extends ConsumerWidget {
                   destinations: <NavigationRailDestination>[
                     NavigationRailDestination(
                       icon: Icon(AppIcons.home(ui)),
-                      label: const Text('首页'),
+                      label: Text(l.tr('Home', '首页')),
                     ),
                     NavigationRailDestination(
                       icon: Icon(AppIcons.memory(ui)),
-                      label: const Text('记忆库'),
+                      label: Text(l.tr('Memory', '记忆库')),
                     ),
                     NavigationRailDestination(
                       icon: Icon(AppIcons.audit(ui)),
-                      label: const Text('审计'),
+                      label: Text(l.tr('Audit', '审计')),
                     ),
                     NavigationRailDestination(
                       icon: Icon(AppIcons.profile(ui)),
-                      label: const Text('我的'),
+                      label: Text(l.tr('Settings', '我的')),
                     ),
                   ],
                 ),
@@ -83,19 +85,19 @@ class MaterialShellScaffold extends ConsumerWidget {
             destinations: <NavigationDestination>[
               NavigationDestination(
                 icon: Icon(AppIcons.home(ui)),
-                label: '首页',
+                label: l.tr('Home', '首页'),
               ),
               NavigationDestination(
                 icon: Icon(AppIcons.memory(ui)),
-                label: '记忆库',
+                label: l.tr('Memory', '记忆库'),
               ),
               NavigationDestination(
                 icon: Icon(AppIcons.audit(ui)),
-                label: '审计',
+                label: l.tr('Audit', '审计'),
               ),
               NavigationDestination(
                 icon: Icon(AppIcons.profile(ui)),
-                label: '我的',
+                label: l.tr('Settings', '我的'),
               ),
             ],
           ),

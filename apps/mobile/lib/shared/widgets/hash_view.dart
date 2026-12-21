@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/ui_family.dart';
+import '../../core/i18n/app_locale.dart';
 import '../ui/adaptive_icons.dart';
 import '../ui/adaptive_widgets.dart';
 
@@ -38,20 +39,12 @@ class HashView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ui = ref.watch(uiFamilyProvider);
+    final l = ref.watch(appLocaleProvider);
     final display = expandFull ? value : abbreviateHash(value);
 
-    return Row(
+    final valueRow = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        if (label != null && label!.isNotEmpty) ...<Widget>[
-          Text(
-            '$label：',
-            style: TextStyle(
-              fontSize: 12,
-              color: AppColors.textSecondary(context, ui),
-            ),
-          ),
-        ],
         Expanded(
           child: AppSelectableText(
             display,
@@ -64,16 +57,57 @@ class HashView extends ConsumerWidget {
         ),
         AppIconButton(
           icon: AppIcons.copy(ui),
-          tooltip: '复制完整内容',
+          tooltip: l.tr('Copy full value', '复制完整内容'),
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: value));
             if (context.mounted) {
-              showAppToast(context, ui, '已复制到剪贴板',
-                  severity: AppBannerSeverity.success);
+              showAppToast(
+                context,
+                ui,
+                l.tr('Copied to clipboard', '已复制到剪贴板'),
+                severity: AppBannerSeverity.success,
+              );
             }
           },
         ),
       ],
+    );
+
+    if (label == null || label!.isEmpty) {
+      return valueRow;
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (expandFull || constraints.maxWidth < 420) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                label!,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary(context, ui),
+                ),
+              ),
+              valueRow,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            Text(
+              l.tr('$label: ', '$label：'),
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary(context, ui),
+              ),
+            ),
+            Expanded(child: valueRow),
+          ],
+        );
+      },
     );
   }
 }

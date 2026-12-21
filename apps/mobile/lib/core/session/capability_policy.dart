@@ -1,4 +1,5 @@
 import '../../data/models/common_models.dart';
+import '../i18n/app_locale.dart';
 
 /// 集中推导当前服务与工作区的所有能力边界（页面与仓库层共用）。
 class CapabilityPolicy {
@@ -22,9 +23,14 @@ class CapabilityPolicy {
     required this.canExportMarkdown,
     required this.canBackupOrImport,
     required this.isConfigInvalid,
-    required this.environmentLabel,
-    this.configErrorMessage,
-  });
+    required String environmentLabelEn,
+    String? environmentLabelZh,
+    String? configErrorMessageEn,
+    String? configErrorMessageZh,
+  })  : _environmentLabelEn = environmentLabelEn,
+        _environmentLabelZh = environmentLabelZh ?? environmentLabelEn,
+        _configErrorMessageEn = configErrorMessageEn,
+        _configErrorMessageZh = configErrorMessageZh ?? configErrorMessageEn;
 
   factory CapabilityPolicy.fromHealth(
     HealthModel health, {
@@ -37,8 +43,8 @@ class CapabilityPolicy {
     final hasValidAgent = health.agentId.trim().isNotEmpty;
 
     if (!knownMode || !hasValidRegistry || !hasValidAgent || health.chainId < 0) {
-      return CapabilityPolicy(
-        mode: mode,
+      return const CapabilityPolicy(
+        mode: 'invalid',
         isMock: false,
         isReadOnly: true,
         requiresAuth: false,
@@ -57,8 +63,11 @@ class CapabilityPolicy {
         canExportMarkdown: false,
         canBackupOrImport: false,
         isConfigInvalid: true,
-        environmentLabel: '配置异常',
-        configErrorMessage: '服务返回了未知模式或缺失链/合约配置，已禁止所有签名与写入操作。',
+        environmentLabelEn: 'Invalid Config',
+        environmentLabelZh: '配置异常',
+        configErrorMessageEn:
+            'Server returned an unknown mode or missing chain/contract config. Signing and editing are disabled.',
+        configErrorMessageZh: '服务返回了未知模式或缺失链/合约配置，已禁止所有签名与写入操作。',
       );
     }
 
@@ -85,8 +94,10 @@ class CapabilityPolicy {
         canExportMarkdown: false,
         canBackupOrImport: false,
         isConfigInvalid: !hasDemo,
-        environmentLabel: '示例模式（静态 Mock）',
-        configErrorMessage: hasDemo ? null : 'Mock 服务未提供有效的演示地址。',
+        environmentLabelEn: 'Sample Mode (Static Mock)',
+        environmentLabelZh: '示例模式（静态 Mock）',
+        configErrorMessageEn: hasDemo ? null : 'Mock server did not provide a valid demoOwner.',
+        configErrorMessageZh: hasDemo ? null : 'Mock 服务未提供有效的演示地址。',
       );
     }
 
@@ -116,8 +127,11 @@ class CapabilityPolicy {
         canExportMarkdown: hasDemo,
         canBackupOrImport: false,
         isConfigInvalid: !hasDemo,
-        environmentLabel: mode == 'me' ? 'ME Hub 公开只读样例' : '只读样例',
-        configErrorMessage: hasDemo ? null : '只读样例缺失 demoOwner。',
+        environmentLabelEn:
+            mode == 'me' ? 'ME Hub Public Read-Only Sample' : 'Read-Only Sample',
+        environmentLabelZh: mode == 'me' ? 'ME Hub 公开只读样例' : '只读样例',
+        configErrorMessageEn: hasDemo ? null : 'Read-only sample is missing demoOwner.',
+        configErrorMessageZh: hasDemo ? null : '只读样例缺失 demoOwner。',
       );
     }
 
@@ -145,8 +159,11 @@ class CapabilityPolicy {
           canExportMarkdown: false,
           canBackupOrImport: false,
           isConfigInvalid: true,
-          environmentLabel: '本地配置异常',
-          configErrorMessage: '本地服务缺少本轮演示地址 demoOwner，已禁止签名。',
+          environmentLabelEn: 'Local Config Error',
+          environmentLabelZh: '本地配置异常',
+          configErrorMessageEn:
+              'Local server is missing demoOwner for this session. Signing is disabled.',
+          configErrorMessageZh: '本地服务缺少本轮演示地址 demoOwner，已禁止签名。',
         );
       }
 
@@ -177,7 +194,14 @@ class CapabilityPolicy {
         canExportMarkdown: hasAccess,
         canBackupOrImport: hasAccess,
         isConfigInvalid: false,
-        environmentLabel: isSandbox
+        environmentLabelEn: isSandbox
+            ? (health.recall == 'model'
+                ? 'Local Chain · ME Pass Sandbox · Model'
+                : 'Local Chain · ME Pass Sandbox')
+            : (health.recall == 'model'
+                ? 'Local Chain · Model Mode'
+                : 'Local Chain · Text Mode'),
+        environmentLabelZh: isSandbox
             ? (health.recall == 'model'
                 ? '本地临时链 · ME Pass 沙盒 · 模型'
                 : '本地临时链 · ME Pass 沙盒')
@@ -208,7 +232,10 @@ class CapabilityPolicy {
       canExportMarkdown: hasAccess,
       canBackupOrImport: hasAccess,
       isConfigInvalid: false,
-      environmentLabel: health.chainId == 400 ? 'ME Hub 测试网（可写）' : 'ME 网络（可写）',
+      environmentLabelEn:
+          health.chainId == 400 ? 'ME Hub Testnet (Writable)' : 'ME Network (Writable)',
+      environmentLabelZh:
+          health.chainId == 400 ? 'ME Hub 测试网（可写）' : 'ME 网络（可写）',
     );
   }
 
@@ -234,8 +261,15 @@ class CapabilityPolicy {
   final bool canExportMarkdown;
   final bool canBackupOrImport;
   final bool isConfigInvalid;
-  final String environmentLabel;
-  final String? configErrorMessage;
+  final String _environmentLabelEn;
+  final String _environmentLabelZh;
+  final String? _configErrorMessageEn;
+  final String? _configErrorMessageZh;
+
+  String get environmentLabel => tr(_environmentLabelEn, _environmentLabelZh);
+  String? get configErrorMessage => _configErrorMessageEn == null
+      ? null
+      : tr(_configErrorMessageEn, _configErrorMessageZh ?? _configErrorMessageEn);
 
   static bool _isHexAddress(String value) {
     return RegExp(r'^0x[0-9a-fA-F]{40}$').hasMatch(value);
